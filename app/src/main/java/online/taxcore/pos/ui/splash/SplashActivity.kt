@@ -136,7 +136,8 @@ class SplashActivity : BaseActivity() {
 
             val pac = prefService.loadGlobalPac()
             if (pac.isNotEmpty()) {
-                apiServer.getTaxes(pac).enqueue(onFetchTaxLabelsCallback)
+                val protocolVersion = prefService.loadProtocolVersion()
+                apiServer.getTaxes(protocolVersion.value, pac).enqueue(onFetchTaxLabelsCallback)
             }
         } catch (error: IOException) {
             runOnUiThread {

@@ -158,6 +158,8 @@ dependencies {
     implementation 'com.karumi:dexter:6.2.3'
 
     implementation "me.dm7.barcodescanner:zxing:1.9.8"
+
+    testImplementation "junit:junit:4.13.2"
 }
 
 apply plugin: 'com.google.gms.google-services'

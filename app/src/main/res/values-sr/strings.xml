@@ -315,6 +315,25 @@
     <string name="paste_and_sign">Nalepi i potpiši</string>
     <string name="catalog_import_in_progress">Unošenje kataloga, sačekajte…</string>
     <string name="title_language">Jezik</string>
+    <string name="title_protocol_version">Verzija protokola</string>
+    <string name="title_protocol_version_value">Verzija protokola (%1$s)</string>
+    <string name="invoice_category">Kategorija računa:</string>
+    <string name="error_buyer_id_required">ID kupca je obavezan za ovu kategoriju računa</string>
+    <string name="invoice_v4_additional_fields">Dodatna v4 polja</string>
+    <string name="date_of_supply">Datum prometa</string>
+    <string name="document_function">Funkcija dokumenta</string>
+    <string name="document_function_none">Nijedna</string>
+    <string name="buyer_name">Naziv kupca</string>
+    <string name="buyer_address">Adresa kupca</string>
+    <string name="seller_bank_account">Tekući račun prodavca</string>
+    <string name="invoice_note">Napomena na računu</string>
+    <string name="project_name">Naziv projekta</string>
+    <string name="payment_due_date">Rok plaćanja</string>
+    <string name="credit_note_explanation">Obrazloženje knjižnog odobrenja</string>
+    <string name="debit_note_explanation">Obrazloženje knjižnog zaduženja</string>
+    <string name="error_buyer_id_required_date_of_supply">ID kupca je obavezan kada je unet datum prometa</string>
+    <string name="item_unit">Jedinica mere</string>
+    <string name="item_code">Šifra artikla</string>
 
     <string name="update_date">Datum ažuriranja: </string>
     <string name="app_version">Verzija: </string>

@@ -25,4 +25,9 @@
         <item>Serbian (Lat)</item>
         <item>Serbian (BA)</item>
     </string-array>
+
+    <string-array name="protocol_versions" translatable="false">
+        <item>v3</item>
+        <item>v4</item>
+    </string-array>
 </resources>

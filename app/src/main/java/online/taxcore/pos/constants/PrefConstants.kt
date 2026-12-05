@@ -17,6 +17,8 @@ class PrefConstants {
 
         const val APP_LOCALE: String = "application_locale"
 
+        const val PROTOCOL_VERSION: String = "protocol_version"
+
         // Certificate
         const val CERT_TIN_OID = BuildConfig.APPLICATION_ID + ".tin_oid"
         const val CERT_COUNTRY = BuildConfig.APPLICATION_ID + ".current_country"

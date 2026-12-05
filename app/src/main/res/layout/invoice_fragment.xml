@@ -267,6 +267,191 @@
                     android:text="@string/cash" />
             </androidx.appcompat.widget.LinearLayoutCompat>
 
+            <androidx.appcompat.widget.LinearLayoutCompat
+                android:id="@+id/invoiceCategoryLayout"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <androidx.appcompat.widget.AppCompatTextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/invoice_category" />
+
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/invoiceCategorySelect"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:drawableEnd="@drawable/menu_down"
+                    android:text="@string/invoice_category_b2c" />
+            </androidx.appcompat.widget.LinearLayoutCompat>
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/invoiceV4FieldsToggle"
+                style="@style/Widget.AppCompat.Button.Borderless.Colored"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:drawableEnd="@drawable/menu_down"
+                android:gravity="start|center_vertical"
+                android:text="@string/invoice_v4_additional_fields"
+                android:visibility="gone" />
+
+            <androidx.appcompat.widget.LinearLayoutCompat
+                android:id="@+id/invoiceV4FieldsLayout"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <androidx.appcompat.widget.AppCompatTextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/date_of_supply" />
+
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/invoiceDateOfSupplySelect"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:drawableEnd="@drawable/menu_down" />
+
+                <androidx.appcompat.widget.AppCompatTextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/document_function" />
+
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/invoiceDocumentFunctionSelect"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:drawableEnd="@drawable/menu_down" />
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:id="@+id/invoiceCreditNoteExplanationLayout"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    android:visibility="gone"
+                    app:counterEnabled="true"
+                    app:counterMaxLength="256">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/invoiceCreditNoteExplanationInput"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:hint="@string/credit_note_explanation"
+                        android:maxLength="256" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:id="@+id/invoiceDebitNoteExplanationLayout"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    android:visibility="gone"
+                    app:counterEnabled="true"
+                    app:counterMaxLength="256">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/invoiceDebitNoteExplanationInput"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:hint="@string/debit_note_explanation"
+                        android:maxLength="256" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:id="@+id/invoiceBuyerNameLayout"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    app:counterEnabled="true"
+                    app:counterMaxLength="256">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/invoiceBuyerNameInput"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:hint="@string/buyer_name"
+                        android:maxLength="256" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:id="@+id/invoiceBuyerAddressLayout"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    app:counterEnabled="true"
+                    app:counterMaxLength="256">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/invoiceBuyerAddressInput"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:hint="@string/buyer_address"
+                        android:maxLength="256" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:id="@+id/invoiceSellerBankAccountLayout"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    app:counterEnabled="true"
+                    app:counterMaxLength="256">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/invoiceSellerBankAccountInput"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:hint="@string/seller_bank_account"
+                        android:maxLength="256" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:id="@+id/invoiceNoteLayout"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    app:counterEnabled="true"
+                    app:counterMaxLength="256">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/invoiceNoteInput"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:hint="@string/invoice_note"
+                        android:maxLength="256" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:id="@+id/invoiceProjectNameLayout"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    app:counterEnabled="true"
+                    app:counterMaxLength="256">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/invoiceProjectNameInput"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:hint="@string/project_name"
+                        android:maxLength="256" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <androidx.appcompat.widget.AppCompatTextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/payment_due_date" />
+
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/invoicePaymentDueDateSelect"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:drawableEnd="@drawable/menu_down" />
+            </androidx.appcompat.widget.LinearLayoutCompat>
+
             <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/invoiceResetButton"
                 style="@style/Widget.AppCompat.Button.Borderless.Colored"

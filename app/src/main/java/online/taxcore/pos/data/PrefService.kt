@@ -13,6 +13,7 @@ import online.taxcore.pos.data.models.CertData
 import online.taxcore.pos.data.models.EnvData
 import online.taxcore.pos.data.models.EnvResponse
 import online.taxcore.pos.data.models.StatusResponse
+import online.taxcore.pos.enums.ProtocolVersion
 import java.io.File
 import java.security.KeyStore
 import java.security.cert.X509Certificate
@@ -212,6 +213,20 @@ class PrefService(context: Context) {
 
     fun setLanguage(locale: String) {
         sharedPreferences.edit { putString(PrefConstants.APP_LOCALE, locale) }
+    }
+
+    // Protocol version
+
+    fun loadProtocolVersion(): ProtocolVersion {
+        val version = sharedPreferences.getString(
+            PrefConstants.PROTOCOL_VERSION,
+            ProtocolVersion.V3.value
+        )
+        return ProtocolVersion.entries.firstOrNull { it.value == version } ?: ProtocolVersion.V3
+    }
+
+    fun setProtocolVersion(version: ProtocolVersion) {
+        sharedPreferences.edit { putString(PrefConstants.PROTOCOL_VERSION, version.value) }
     }
 
     // ENV

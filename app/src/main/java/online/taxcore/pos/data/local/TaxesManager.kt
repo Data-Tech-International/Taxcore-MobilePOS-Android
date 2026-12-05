@@ -30,6 +30,7 @@ object TaxesManager {
                         name = taxItem.name
                         rate = taxItem.rate
                         value = taxItem.value
+                        categoryType = taxItem.categoryType
                     }
                     addItem(0, taxes)
                 }

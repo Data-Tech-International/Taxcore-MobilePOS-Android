@@ -234,6 +234,7 @@ class SDCConfigureFragment : Fragment(R.layout.sdc_configure_fragment), IPAddres
 
         SdcService.pingEsdcServer(
             esdcEndpoint,
+            prefService.loadProtocolVersion(),
             onStart = {
                 loadingDialog.show()
             },
@@ -353,7 +354,7 @@ class SDCConfigureFragment : Fragment(R.layout.sdc_configure_fragment), IPAddres
 
     private fun fetchServerConfiguration(endpoint: String) {
         val loadingDialog = createLoadingDialog(R.string.text_loading_settings)
-        SdcService.fetchEsdcConfiguration(endpoint,
+        SdcService.fetchEsdcConfiguration(endpoint, prefService.loadProtocolVersion(),
             onStart = {
                 loadingDialog.show()
             },

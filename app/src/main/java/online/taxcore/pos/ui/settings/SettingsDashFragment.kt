@@ -16,6 +16,7 @@ import online.taxcore.pos.AppSession
 import online.taxcore.pos.R
 import online.taxcore.pos.data.PrefService
 import online.taxcore.pos.databinding.SettingsDashboardFragmentBinding
+import online.taxcore.pos.enums.ProtocolVersion
 import online.taxcore.pos.extensions.baseActivity
 import online.taxcore.pos.ui.dashboard.DashboardActivity
 import online.taxcore.pos.ui.settings.SettingsDetailsActivity.Companion.FRAGMENT_ABOUT
@@ -78,6 +79,13 @@ class SettingsDashFragment : Fragment() {
         binding.settingsServerButton.isEnabled = true
         binding.settingsServerButton.foreground = ColorDrawable(Color.TRANSPARENT)
 
+        setProtocolVersionText()
+    }
+
+    private fun setProtocolVersionText() {
+        val protocolVersion = prefService.loadProtocolVersion()
+        binding.settingsProtocolVersionText.text =
+            getString(R.string.title_protocol_version_value, protocolVersion.value)
     }
 
     @SuppressLint("CheckResult")
@@ -129,6 +137,23 @@ class SettingsDashFragment : Fragment() {
                     prefService.setLanguage(lng)
                     DashboardActivity.start(baseActivity()!!)
                     baseActivity()?.finishAffinity()
+                }
+            }
+        }
+
+        binding.settingsProtocolVersionButton.setOnClickListener {
+            val selectedIndex = prefService.loadProtocolVersion().ordinal
+
+            MaterialDialog(requireContext()).show {
+                icon(R.drawable.access_point)
+                title(R.string.title_protocol_version)
+
+                listItemsSingleChoice(
+                    R.array.protocol_versions,
+                    initialSelection = selectedIndex
+                ) { _, index, _ ->
+                    prefService.setProtocolVersion(ProtocolVersion.entries[index])
+                    setProtocolVersionText()
                 }
             }
         }

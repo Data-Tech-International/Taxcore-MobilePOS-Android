@@ -3,7 +3,8 @@ package online.taxcore.pos.enums
 enum class InvoiceOption(val value: Int) {
     TRANSACTION(0),
     INVOICE(1),
-    PAYMENT(2)
+    PAYMENT(2),
+    CATEGORY(3)
 }
 
 enum class TransactionType(val value: String) {

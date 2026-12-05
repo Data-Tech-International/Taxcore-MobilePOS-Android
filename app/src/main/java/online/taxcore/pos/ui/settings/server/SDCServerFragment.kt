@@ -298,6 +298,7 @@ class SDCServerFragment : PreferenceFragmentCompat(),
 
         SdcService.fetchEsdcConfiguration(
             endpoint,
+            prefService.loadProtocolVersion(),
             onStart = {
                 configDialog.show()
             },
@@ -322,7 +323,7 @@ class SDCServerFragment : PreferenceFragmentCompat(),
         val configDialog = createLoadingDialog()
 
         SdcService.fetchVsdcConfiguration(
-            clientAuthority, pac,
+            clientAuthority, pac, prefService.loadProtocolVersion(),
             onStart = {
                 configDialog.show()
             },

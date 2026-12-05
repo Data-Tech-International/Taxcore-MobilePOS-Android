@@ -7,6 +7,7 @@ import online.taxcore.pos.data.api.handleCertificates.ClientAuthority
 import online.taxcore.pos.data.local.TaxesManager
 import online.taxcore.pos.data.models.EnvResponse
 import online.taxcore.pos.data.models.StatusResponse
+import online.taxcore.pos.enums.ProtocolVersion
 import retrofit2.Call
 import retrofit2.Callback
 import retrofit2.Response
@@ -15,6 +16,7 @@ object SdcService {
 
     fun pingEsdcServer(
         endpoint: String,
+        protocolVersion: ProtocolVersion,
         onStart: () -> Unit,
         onSuccess: () -> Unit,
         onError: (message: String?) -> Unit,
@@ -24,7 +26,7 @@ object SdcService {
         onStart()
 
         val esdcService = APIClient.esdc(endpoint)
-        val pingRequest = esdcService?.attention()
+        val pingRequest = esdcService?.attention(protocolVersion.value)
 
         if (pingRequest == null) {
             onError(null)
@@ -50,6 +52,7 @@ object SdcService {
 
     fun fetchEsdcConfiguration(
         endpoint: String,
+        protocolVersion: ProtocolVersion,
         onStart: () -> Unit,
         onSuccessEnv: (res: EnvResponse) -> Unit,
         onSuccessStatus: (res: StatusResponse) -> Unit,
@@ -62,7 +65,7 @@ object SdcService {
         val apiServer = APIClient.esdc(endpoint)
         var errorMsg = "Unable to complete request"
 
-        val statusCall = apiServer?.fetchStatus()
+        val statusCall = apiServer?.fetchStatus(protocolVersion.value)
         statusCall?.enqueue(object : Callback<StatusResponse> {
             override fun onFailure(call: Call<StatusResponse>, t: Throwable) {
                 onError(errorMsg)
@@ -88,7 +91,7 @@ object SdcService {
                     return
                 }
 
-                val envRequest = apiServer.fetchEnvParams()
+                val envRequest = apiServer.fetchEnvParams(protocolVersion.value)
                 envRequest.enqueue(object : Callback<EnvResponse> {
                     override fun onFailure(call: Call<EnvResponse>, t: Throwable) {
 
@@ -132,6 +135,7 @@ object SdcService {
     fun fetchVsdcConfiguration(
         clientAuthority: ClientAuthority,
         pac: String,
+        protocolVersion: ProtocolVersion,
         onStart: () -> Unit,
         onSuccessStatus: (StatusResponse: StatusResponse) -> Unit,
         onSuccessEnv: (res: EnvResponse) -> Unit,
@@ -144,7 +148,7 @@ object SdcService {
 
         var errorMsg = "Unable to complete request"
 
-        val call = apiServer?.fetchEnvParams(pac)
+        val call = apiServer?.fetchEnvParams(protocolVersion.value, pac)
         call?.enqueue(object : Callback<EnvResponse> {
             override fun onFailure(call: Call<EnvResponse>, t: Throwable) {
 
@@ -165,7 +169,7 @@ object SdcService {
 
                 val environment = response.body() ?: return onEnd()
 
-                val statusCall = apiServer.getTaxes(pac)
+                val statusCall = apiServer.getTaxes(protocolVersion.value, pac)
                 statusCall.enqueue(object : Callback<StatusResponse> {
                     override fun onFailure(call: Call<StatusResponse>, t: Throwable) {
                         t.message?.let {

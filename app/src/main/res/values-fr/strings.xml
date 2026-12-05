@@ -315,6 +315,25 @@
     <string name="paste_and_sign">Coller et signer</string>
     <string name="catalog_import_in_progress">Importation du catalogue en cours, patientes s\'il te plaît…</string>
     <string name="title_language">Langues</string>
+    <string name="title_protocol_version">Version du protocole</string>
+    <string name="title_protocol_version_value">Version du protocole (%1$s)</string>
+    <string name="invoice_category">Catégorie de ticket :</string>
+    <string name="error_buyer_id_required">Le NºCC du client est requis pour cette catégorie de ticket</string>
+    <string name="invoice_v4_additional_fields">Champs supplémentaires v4</string>
+    <string name="date_of_supply">Date de livraison</string>
+    <string name="document_function">Fonction du document</string>
+    <string name="document_function_none">Aucune</string>
+    <string name="buyer_name">Nom du client</string>
+    <string name="buyer_address">Adresse du client</string>
+    <string name="seller_bank_account">Compte bancaire du vendeur</string>
+    <string name="invoice_note">Note du ticket</string>
+    <string name="project_name">Nom du projet</string>
+    <string name="payment_due_date">Date d\'échéance du paiement</string>
+    <string name="credit_note_explanation">Explication de la note de crédit</string>
+    <string name="debit_note_explanation">Explication de la note de débit</string>
+    <string name="error_buyer_id_required_date_of_supply">Le NºCC du client est requis lorsque la date de livraison est renseignée</string>
+    <string name="item_unit">Unité de mesure</string>
+    <string name="item_code">Code de l\'article</string>
 
     <string name="update_date">Date de la mise à jour :</string>
     <string name="app_version">Version :</string>

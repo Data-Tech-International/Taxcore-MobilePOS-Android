@@ -14,6 +14,8 @@ open class Item : RealmObject() {
     var price: Double = 0.0
     var quantity: Double = 1.0
     var type = "Catalog"
+    var unit: String? = null
+    var itemCode: String? = null
 
     var isSelected: Boolean = false
 

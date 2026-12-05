@@ -27,6 +27,7 @@ class StatusResponse {
                     label = taxRate.label,
                     rate = taxRate.rate,
                     value = taxValue,
+                    categoryType = taxCategory.categoryType,
                 )
 
                 mappedTaxLabels.add(tItem)

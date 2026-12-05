@@ -319,7 +319,7 @@ class DashboardActivity : BaseActivity() {
         val configDialog = createLoadingDialog()
 
         SdcService.fetchVsdcConfiguration(
-            clientAuthority, pac, onStart = {
+            clientAuthority, pac, prefService.loadProtocolVersion(), onStart = {
             configDialog.show()
         }, onSuccessEnv = {
             prefService.saveEnvData(it)

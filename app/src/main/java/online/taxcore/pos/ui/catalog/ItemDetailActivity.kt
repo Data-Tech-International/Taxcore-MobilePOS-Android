@@ -22,9 +22,11 @@ import online.taxcore.pos.data.local.TaxesManager
 import online.taxcore.pos.data.realm.Item
 import online.taxcore.pos.data.realm.TaxesSettings
 import online.taxcore.pos.databinding.ItemDetailsActivityBinding
+import online.taxcore.pos.enums.ProtocolVersion
 import online.taxcore.pos.extensions.onTextChanged
 import online.taxcore.pos.extensions.roundTo2DecimalPlaces
 import online.taxcore.pos.extensions.roundToDecimal
+import online.taxcore.pos.extensions.stringOrNull
 import online.taxcore.pos.extensions.visible
 import online.taxcore.pos.helpers.DecimalDigitsInputFilter
 import online.taxcore.pos.ui.base.BaseActivity
@@ -88,6 +90,7 @@ class ItemDetailActivity : BaseActivity() {
         setOnNameInputChangeHandler()
         setOnPriceChangeHandler()
         setOnBarcodeInputChangeHandler()
+        setOnAdditionalFieldsChangeHandler()
     }
 
     override fun onResume() {
@@ -145,6 +148,12 @@ class ItemDetailActivity : BaseActivity() {
         binding.activityDetailPluInputName.isEnabled = isAppConfigured
         binding.activityDetailPluInputPrice.isEnabled = isAppConfigured
         binding.activityDetailPluInputBarcode.isEnabled = isAppConfigured
+        binding.activityDetailPluInputUnit.isEnabled = isAppConfigured
+        binding.activityDetailPluInputItemCode.isEnabled = isAppConfigured
+
+        val isProtocolV4 = prefService.loadProtocolVersion() == ProtocolVersion.V4
+        binding.activityDetailPluUnit.visible = isProtocolV4
+        binding.activityDetailPluItemCode.visible = isProtocolV4
 
         if (isInEditMode) {
             populateItemFields(item)
@@ -171,6 +180,8 @@ class ItemDetailActivity : BaseActivity() {
             binding.activityDetailPluInputName.setText(oldName)
             binding.activityDetailPluInputPrice.setText(it.price.roundToDecimal())
             binding.activityDetailPluInputBarcode.setText(it.barcode)
+            binding.activityDetailPluInputUnit.setText(it.unit)
+            binding.activityDetailPluInputItemCode.setText(it.itemCode)
         }
 
         isNameValid = true
@@ -261,6 +272,18 @@ class ItemDetailActivity : BaseActivity() {
                 binding.activityDetailPluBarcode.error = getString(R.string.error_minimum_eight_characters)
             }
 
+            validateInputForm()
+        }
+    }
+
+    private fun setOnAdditionalFieldsChangeHandler() {
+        binding.activityDetailPluInputUnit.onTextChanged {
+            updatedFieldsMap["unit"] = (it != item?.unit.orEmpty())
+            validateInputForm()
+        }
+
+        binding.activityDetailPluInputItemCode.onTextChanged {
+            updatedFieldsMap["itemCode"] = (it != item?.itemCode.orEmpty())
             validateInputForm()
         }
     }
@@ -408,6 +431,8 @@ class ItemDetailActivity : BaseActivity() {
             it.barcode = itemBarcode
             it.price = itemPrice.roundTo2DecimalPlaces().toDouble()
             it.isFavorite = itemInFavorites
+            it.unit = binding.activityDetailPluInputUnit.stringOrNull()
+            it.itemCode = binding.activityDetailPluInputItemCode.stringOrNull()
 
             taxesCheckedAdapter?.getAppliedTaxes()?.let { appliedTaxes ->
                 it.tax.clear()
@@ -454,6 +479,8 @@ class ItemDetailActivity : BaseActivity() {
             this.barcode = itemBarcode
             this.price = itemPrice.roundTo2DecimalPlaces().toDouble()
             this.isFavorite = itemInFavorites
+            this.unit = binding.activityDetailPluInputUnit.stringOrNull()
+            this.itemCode = binding.activityDetailPluInputItemCode.stringOrNull()
 
             taxesCheckedAdapter?.getAppliedTaxes()?.let { appliedTaxes ->
                 for (taxLabel in appliedTaxes) {

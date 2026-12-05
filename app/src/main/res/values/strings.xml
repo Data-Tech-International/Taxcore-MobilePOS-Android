@@ -313,6 +313,31 @@
     <string name="paste_and_sign">Paste and Sign</string>
     <string name="catalog_import_in_progress">Importing catalog, please wait…</string>
     <string name="title_language">Language</string>
+    <string name="title_protocol_version">Protocol version</string>
+    <string name="title_protocol_version_value">Protocol version (%1$s)</string>
+    <string name="invoice_category">Invoice Category:</string>
+    <string name="error_buyer_id_required">Buyer TIN is required for this invoice category</string>
+    <string name="invoice_v4_additional_fields">Additional v4 fields</string>
+    <string name="date_of_supply">Date of supply</string>
+    <string name="document_function">Document function</string>
+    <string name="document_function_none">None</string>
+    <string name="buyer_name">Buyer name</string>
+    <string name="buyer_address">Buyer address</string>
+    <string name="seller_bank_account">Seller bank account</string>
+    <string name="invoice_note">Invoice note</string>
+    <string name="project_name">Project name</string>
+    <string name="payment_due_date">Payment due date</string>
+    <string name="credit_note_explanation">Credit note explanation</string>
+    <string name="debit_note_explanation">Debit note explanation</string>
+    <string name="error_buyer_id_required_date_of_supply">Buyer TIN is required when date of supply is set</string>
+    <string name="item_unit">Unit of measure</string>
+    <string name="item_code">Item code</string>
+    <string name="invoice_category_b2c" translatable="false">B2C</string>
+    <string name="invoice_category_b2b" translatable="false">B2B</string>
+    <string name="invoice_category_b2g" translatable="false">B2G</string>
+    <string name="invoice_category_g2c" translatable="false">G2C</string>
+    <string name="invoice_category_g2b" translatable="false">G2B</string>
+    <string name="invoice_category_g2g" translatable="false">G2G</string>
 
     <string name="update_date">Date update: </string>
     <string name="app_version">Version: </string>

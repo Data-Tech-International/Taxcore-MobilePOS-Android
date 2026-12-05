@@ -1,6 +1,7 @@
 package online.taxcore.pos.ui.invoice
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ClipboardManager
 import android.content.Context
@@ -18,8 +19,10 @@ import com.afollestad.materialdialogs.actions.setActionButtonEnabled
 import com.afollestad.materialdialogs.bottomsheets.BottomSheet
 import com.afollestad.materialdialogs.customview.customView
 import com.afollestad.materialdialogs.customview.getCustomView
+import com.afollestad.materialdialogs.datetime.datePicker
 import com.afollestad.materialdialogs.datetime.dateTimePicker
 import com.afollestad.materialdialogs.list.customListAdapter
+import com.afollestad.materialdialogs.list.listItemsSingleChoice
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import com.google.gson.reflect.TypeToken
@@ -46,8 +49,11 @@ import online.taxcore.pos.data.local.JournalManager
 import online.taxcore.pos.data.local.TaxesManager
 import online.taxcore.pos.data.models.InvoiceResponse
 import online.taxcore.pos.data.models.Item
+import online.taxcore.pos.data.models.ItemV4
 import online.taxcore.pos.data.params.InvoiceRequest
+import online.taxcore.pos.data.params.InvoiceRequestV4
 import online.taxcore.pos.data.params.PaymentItem
+import online.taxcore.pos.data.params.PaymentItemV4
 import online.taxcore.pos.data.realm.Cashier
 import online.taxcore.pos.data.realm.Journal
 import online.taxcore.pos.databinding.DialogLoadingBinding
@@ -55,7 +61,10 @@ import online.taxcore.pos.databinding.DialogPacLayoutBinding
 import online.taxcore.pos.databinding.DialogPinLayoutBinding
 import online.taxcore.pos.databinding.DialogSearchableItemsBinding
 import online.taxcore.pos.databinding.InvoiceFragmentBinding
+import online.taxcore.pos.enums.DocumentFunction
+import online.taxcore.pos.enums.InvoiceCategory
 import online.taxcore.pos.enums.InvoiceOption
+import online.taxcore.pos.enums.InvoiceOption.CATEGORY
 import online.taxcore.pos.enums.InvoiceOption.INVOICE
 import online.taxcore.pos.enums.InvoiceOption.PAYMENT
 import online.taxcore.pos.enums.InvoiceOption.TRANSACTION
@@ -72,6 +81,7 @@ import online.taxcore.pos.enums.PaymentType.MOBILE_MONEY
 import online.taxcore.pos.enums.PaymentType.OTHER
 import online.taxcore.pos.enums.PaymentType.VOUCHER
 import online.taxcore.pos.enums.PaymentType.WIRE_TRANSFER
+import online.taxcore.pos.enums.ProtocolVersion
 import online.taxcore.pos.enums.TransactionType
 import online.taxcore.pos.enums.TransactionType.REFUND
 import online.taxcore.pos.enums.TransactionType.SALE
@@ -86,6 +96,7 @@ import online.taxcore.pos.extensions.visible
 import online.taxcore.pos.helpers.AlertDialogHelper
 import online.taxcore.pos.ui.catalog.ItemDetailActivity
 import online.taxcore.pos.utils.TCUtil
+import online.taxcore.pos.utils.TaxExcludedCalculator
 import online.taxcore.pos.utils.longToast
 import online.taxcore.pos.utils.runAsync
 import online.taxcore.pos.utils.runOnUiThread
@@ -123,6 +134,11 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
 
     private var invoiceActionType: String = "normal"
     private var invoiceNumber: String = ""
+
+    private var protocolVersion = ProtocolVersion.V3
+    private var dateOfSupply: String? = null
+    private var paymentDueDate: String? = null
+    private var documentFunction: DocumentFunction? = null
 
     private var dialogESDC: MaterialDialog? = null
 
@@ -165,6 +181,8 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
         val certOid = prefService.loadTinOid()
         currency =
             if (isVSDCSelected) TCUtil.getCurrency(certOid) else TCUtil.getCurrencyBy(esdcCountry)
+
+        protocolVersion = prefService.loadProtocolVersion()
 
         initInitial()
 
@@ -258,6 +276,44 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
 
         binding.invoicePaymentSelect.tag = CASH.value
         binding.invoicePaymentSelect.text = getString(R.string.cash)
+
+        binding.invoiceCategorySelect.tag = InvoiceCategory.B2C.value
+        binding.invoiceCategorySelect.text = getString(R.string.invoice_category_b2c)
+        binding.invoiceCategoryLayout.visible = protocolVersion == ProtocolVersion.V4
+        binding.invoiceV4FieldsToggle.visible = protocolVersion == ProtocolVersion.V4
+
+        resetV4Fields()
+    }
+
+    private fun resetV4Fields() {
+        dateOfSupply = null
+        binding.invoiceDateOfSupplySelect.text = ""
+
+        paymentDueDate = null
+        binding.invoicePaymentDueDateSelect.text = ""
+
+        binding.invoiceBuyerNameInput.setText("")
+        binding.invoiceBuyerAddressInput.setText("")
+        binding.invoiceSellerBankAccountInput.setText("")
+        binding.invoiceNoteInput.setText("")
+        binding.invoiceProjectNameInput.setText("")
+        binding.invoiceCreditNoteExplanationInput.setText("")
+        binding.invoiceDebitNoteExplanationInput.setText("")
+
+        binding.invoiceV4FieldsLayout.visible = false
+
+        setDocumentFunction(null)
+    }
+
+    private fun setDocumentFunction(function: DocumentFunction?) {
+        documentFunction = function
+
+        binding.invoiceDocumentFunctionSelect.text =
+            function?.value ?: getString(R.string.document_function_none)
+        binding.invoiceCreditNoteExplanationLayout.visible = function == DocumentFunction.CREDIT_NOTE
+        binding.invoiceDebitNoteExplanationLayout.visible = function == DocumentFunction.DEBIT_NOTE
+
+        validateInvoice()
     }
 
     private fun setupClickListeners() {
@@ -294,6 +350,33 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
 
         binding.invoicePaymentSelect.setOnClickListener {
             showBottomDialog(PAYMENT)
+        }
+
+        binding.invoiceCategorySelect.setOnClickListener {
+            showBottomDialog(CATEGORY)
+        }
+
+        binding.invoiceV4FieldsToggle.setOnClickListener {
+            binding.invoiceV4FieldsLayout.visible = binding.invoiceV4FieldsLayout.visible.not()
+        }
+
+        binding.invoiceDateOfSupplySelect.setOnClickListener {
+            showDatePicker { date ->
+                dateOfSupply = date
+                binding.invoiceDateOfSupplySelect.text = date.orEmpty()
+                validateInvoice()
+            }
+        }
+
+        binding.invoicePaymentDueDateSelect.setOnClickListener {
+            showDatePicker { date ->
+                paymentDueDate = date
+                binding.invoicePaymentDueDateSelect.text = date.orEmpty()
+            }
+        }
+
+        binding.invoiceDocumentFunctionSelect.setOnClickListener {
+            showDocumentFunctionDialog()
         }
 
         binding.invoiceRefTimeButton.setOnClickListener {
@@ -345,6 +428,7 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
 
         binding.invoiceBuyerTinInput.onTextChanged {
             binding.invoiceBuyerCostCenterLayout.visible = it.isNotEmpty()
+            validateInvoice()
         }
     }
 
@@ -566,7 +650,7 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
         dialogESDC = createLoadingDialog(R.string.loading_please_wait)
 
         val esdcService = createESDCService()
-        val verifyRequest = esdcService?.verifyPin(pinCode)
+        val verifyRequest = esdcService?.verifyPin(protocolVersion.value, pinCode)
 
         if (verifyRequest == null) {
             dialogESDC?.dismiss()
@@ -742,6 +826,38 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
         }
     }
 
+    private fun showDatePicker(onDateSelected: (date: String?) -> Unit) {
+        MaterialDialog(requireContext()).show {
+            datePicker { _, date ->
+                val simpleDateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+                onDateSelected(simpleDateFormat.format(date.time))
+            }
+
+            @Suppress("DEPRECATION")
+            neutralButton(R.string.reset) {
+                onDateSelected(null)
+            }
+        }
+    }
+
+    @SuppressLint("CheckResult")
+    private fun showDocumentFunctionDialog() {
+        val options = listOf(getString(R.string.document_function_none)) +
+                DocumentFunction.entries.map { it.value }
+        val selectedIndex = documentFunction?.let { it.ordinal + 1 } ?: 0
+
+        MaterialDialog(requireContext()).show {
+            title(R.string.document_function)
+
+            listItemsSingleChoice(
+                items = options,
+                initialSelection = selectedIndex
+            ) { _, index, _ ->
+                setDocumentFunction(DocumentFunction.entries.getOrNull(index - 1))
+            }
+        }
+    }
+
     private fun createLoadingDialog(@StringRes stringId: Int = R.string.loading_please_wait): MaterialDialog =
         MaterialDialog(requireContext()).show {
             customView(R.layout.dialog_loading)
@@ -752,7 +868,7 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
             cancelOnTouchOutside(false)  // calls setCanceledOnTouchOutside on the underlying dialog
         }
 
-    private fun prepareInvoiceRequestBody(): InvoiceRequest {
+    private fun buildInvoiceRequest(): InvoiceRequest {
         val invoiceRequest = InvoiceRequest()
 
         val selectedCashier = Cashier().queryFirst { equalTo("isChecked", true) }
@@ -779,6 +895,12 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
             items = collectSelectedItems()
         }
 
+        return invoiceRequest
+    }
+
+    private fun prepareInvoiceRequestBody(): InvoiceRequest {
+        val invoiceRequest = buildInvoiceRequest()
+
         val gsonBuilder = GsonBuilder().serializeNulls().create()
         val jsonRequest = gsonBuilder.toJson(invoiceRequest)
 
@@ -786,6 +908,84 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
 
         return invoiceRequest
     }
+
+    private fun prepareInvoiceRequestBodyV4(): InvoiceRequestV4 {
+        val invoiceRequest = buildInvoiceRequest()
+        val invoiceRequestV4 = InvoiceRequestV4()
+
+        with(invoiceRequestV4) {
+            dateOfSupply = this@InvoiceFragment.dateOfSupply
+            documentFunction = this@InvoiceFragment.documentFunction?.value
+            invoiceNumber = invoiceRequest.invoiceNumber
+            paymentType = invoiceRequest.paymentType
+            transactionType = invoiceRequest.transactionType
+            invoiceType = invoiceRequest.invoiceType
+            invoiceCategory = binding.invoiceCategorySelect.tag as String
+            cashier = invoiceRequest.cashier
+            buyerId = invoiceRequest.buyerId
+            buyerCostCenterId = invoiceRequest.buyerCostCenterId
+            referentDocumentNumber = invoiceRequest.referentDocumentNumber
+            referentDocumentDT = invoiceRequest.referentDocumentDT
+            payment = invoiceRequest.payment.map { PaymentItemV4(it.amount, it.paymentType) }
+            items = mapItemsToV4(invoiceRequest.items)
+            invoiceAdditionalFields = collectInvoiceAdditionalFields()
+        }
+
+        val gsonBuilder = GsonBuilder().serializeNulls().create()
+        val jsonRequest = gsonBuilder.toJson(invoiceRequestV4)
+
+        invoiceRequestV4.hash = jsonRequest.md5
+
+        return invoiceRequestV4
+    }
+
+    private fun mapItemsToV4(items: List<Item>): List<ItemV4> {
+        val currentTaxes = TaxesManager.getAllTaxes().associateBy { it.code }
+
+        return items.zip(InvoiceManager.selectedItems) { item, selectedItem ->
+            val rates = item.labels.mapNotNull { currentTaxes[it] }.map {
+                TaxExcludedCalculator.LabelRate(it.rate, it.categoryType)
+            }
+            val taxExcluded =
+                TaxExcludedCalculator.calculate(item.totalAmount, item.quantity, rates)
+
+            ItemV4().apply {
+                name = item.name
+                gtin = item.gtin
+                quantity = item.quantity
+                labels = item.labels
+                unitPrice = item.unitPrice
+                totalAmount = item.totalAmount
+                unitPriceTaxExcluded = taxExcluded.unitPriceTaxExcluded
+                taxableAmount = taxExcluded.taxableAmount
+                itemAdditionalFields = additionalFieldsOf(
+                    "unit" to selectedItem.unit?.stringOrNull(),
+                    "itemCode" to selectedItem.itemCode?.stringOrNull()
+                )
+            }
+        }
+    }
+
+    private fun collectInvoiceAdditionalFields(): Map<String, String>? {
+        val creditNoteExplanation = binding.invoiceCreditNoteExplanationInput.stringOrNull()
+            .takeIf { documentFunction == DocumentFunction.CREDIT_NOTE }
+        val debitNoteExplanation = binding.invoiceDebitNoteExplanationInput.stringOrNull()
+            .takeIf { documentFunction == DocumentFunction.DEBIT_NOTE }
+
+        return additionalFieldsOf(
+            "buyerName" to binding.invoiceBuyerNameInput.stringOrNull(),
+            "buyerAddress" to binding.invoiceBuyerAddressInput.stringOrNull(),
+            "sellerBankAccount" to binding.invoiceSellerBankAccountInput.stringOrNull(),
+            "invoiceNote" to binding.invoiceNoteInput.stringOrNull(),
+            "paymentDueDate" to paymentDueDate,
+            "projectName" to binding.invoiceProjectNameInput.stringOrNull(),
+            "creditNoteExplanation" to creditNoteExplanation,
+            "debitNoteExplanation" to debitNoteExplanation
+        )
+    }
+
+    private fun additionalFieldsOf(vararg fields: Pair<String, String?>): Map<String, String>? =
+        fields.mapNotNull { (key, value) -> value?.let { key to it } }.toMap().ifEmpty { null }
 
     private fun collectSelectedItems(): ArrayList<Item> {
         val items: ArrayList<Item> = arrayListOf()
@@ -839,10 +1039,20 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
         prefService.saveCredentialsTime()
 
         runAsync {
-            val invoiceRequestBody = prepareInvoiceRequestBody()
-
             val vsdcService = createVsdcService()
-            val call = vsdcService?.createInvoice(inputPac, invoiceRequestBody)
+            val call = when (protocolVersion) {
+                ProtocolVersion.V3 -> vsdcService?.createInvoice(
+                    protocolVersion.value,
+                    inputPac,
+                    prepareInvoiceRequestBody()
+                )
+
+                ProtocolVersion.V4 -> vsdcService?.createInvoiceV4(
+                    protocolVersion.value,
+                    inputPac,
+                    prepareInvoiceRequestBodyV4()
+                )
+            }
 
             if (call == null) {
                 runOnUiThread {
@@ -858,10 +1068,18 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
     }
 
     private fun signEsdcInvoice() {
-        val invoiceRequestBody = prepareInvoiceRequestBody()
-
         val esdcService = createESDCService()
-        val call = esdcService?.createInvoice(invoiceRequestBody)
+        val call = when (protocolVersion) {
+            ProtocolVersion.V3 -> esdcService?.createInvoice(
+                protocolVersion.value,
+                prepareInvoiceRequestBody()
+            )
+
+            ProtocolVersion.V4 -> esdcService?.createInvoiceV4(
+                protocolVersion.value,
+                prepareInvoiceRequestBodyV4()
+            )
+        }
 
         dialogESDC?.let {
             call?.enqueue(onSignInvoiceCallback(it))
@@ -951,6 +1169,11 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
         binding.invoicePaymentSelect.tag = CASH.value
         binding.invoicePaymentSelect.text = getString(R.string.cash)
 
+        binding.invoiceCategorySelect.tag = InvoiceCategory.B2C.value
+        binding.invoiceCategorySelect.text = getString(R.string.invoice_category_b2c)
+
+        resetV4Fields()
+
         InvoiceManager.selectedItems.clear()
 
         initInvoiceItems()
@@ -979,6 +1202,7 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
         val paymentTypeTag = binding.invoicePaymentSelect.tag as String?
 
         val refValid = isRefInputValid()
+        val buyerIdError = findBuyerIdError()
 
         val isSubmitEnabled = hasInvoiceItems() and
                 invoiceType.isNotBlank() and
@@ -987,14 +1211,34 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
                 transactionTypeTag.orEmpty().isNotBlank() and
                 paymentType.isNotBlank() and
                 paymentTypeTag.orEmpty().isNotBlank() and
-                refValid
+                refValid and
+                (buyerIdError == null)
 
         if (isRefInputRequired()) {
             binding.invoiceRefNumberLayout.error = getString(R.string.error_ref_doc_required)
         }
 
         binding.invoiceRefNumberLayout.isErrorEnabled = refValid.not()
+
+        buyerIdError?.let {
+            binding.invoiceBuyerTinLayout.error = getString(it)
+        }
+        binding.invoiceBuyerTinLayout.isErrorEnabled = buyerIdError != null
+
         binding.invoiceFinishButton.isEnabled = isSubmitEnabled
+    }
+
+    @StringRes
+    private fun findBuyerIdError(): Int? {
+        if (protocolVersion != ProtocolVersion.V4) return null
+        if (binding.invoiceBuyerTinInput.stringOrNull() != null) return null
+
+        val invoiceCategory = InvoiceCategory.valueOf(binding.invoiceCategorySelect.tag as String)
+        return when {
+            invoiceCategory.requiresBuyerId -> R.string.error_buyer_id_required
+            dateOfSupply != null -> R.string.error_buyer_id_required_date_of_supply
+            else -> null
+        }
     }
 
     private fun isRefInputValid(): Boolean {
@@ -1007,7 +1251,8 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
         }
     }
 
-    private fun isRefInputRequired(): Boolean = isNewInvoiceTypeCopy or isNewTransactionTypeRefund
+    private fun isRefInputRequired(): Boolean =
+        isNewInvoiceTypeCopy or isNewTransactionTypeRefund or (documentFunction != null)
 
     private fun hasInvoiceItems(): Boolean = invoiceAdapter?.getInvoiceItems()?.isNotEmpty()
         ?: false
@@ -1075,11 +1320,18 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
         binding.invoicePaymentSelect.tag = paymentType.value
     }
 
+    override fun onInvoiceCategoryChanged(invoiceCategory: InvoiceCategory) {
+        binding.invoiceCategorySelect.tag = invoiceCategory.value
+
+        validateInvoice()
+    }
+
     override fun setTitle(result: String, option: InvoiceOption) {
         when (option) {
             PAYMENT -> binding.invoicePaymentSelect.text = result
             TRANSACTION -> binding.invoiceTransactionTypeSelect.text = result
             INVOICE -> binding.invoiceTypeSelect.text = result
+            CATEGORY -> binding.invoiceCategorySelect.text = result
         }
     }
 
