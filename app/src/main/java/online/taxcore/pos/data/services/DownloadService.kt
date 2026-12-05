@@ -10,6 +10,7 @@ import retrofit2.Callback
 import retrofit2.Response
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.IOException
 import java.util.UUID
 
 enum class ErrorType {
@@ -55,7 +56,11 @@ object DownloadService {
                     return onEnd()
                 }
 
-                val body = response.body() ?: return onEnd()
+                val body = response.body()
+                if (body == null) {
+                    onError(ErrorType.RESPONSE_INVALID, null)
+                    return onEnd()
+                }
 
                 if (body.contentType().toString().contains("application/zip").not()) {
                     onError(ErrorType.INVALID_OR_USED_LINK, null)
@@ -69,18 +74,22 @@ object DownloadService {
                 val zipFileName = "$fileNameBase.zip"
                 val zipFilePath = destinationFolder.absolutePath + File.separator + zipFileName
 
-                File(zipFilePath).writeBytes(body.bytes())
-
                 val zipFile = File(zipFilePath)
                 val extractDirPath = destinationFolder.absolutePath + File.separator + fileNameBase
 
                 try {
+                    zipFile.writeBytes(body.bytes())
+
                     UnzipUtils.unzip(
                         zipFile,
                         extractDirPath
                     )
                 } catch (ex: FileNotFoundException) {
                     onError(ErrorType.NO_CERT_FILE_FOUND, null)
+                    return onEnd()
+                } catch (ex: IOException) {
+                    // Download interrupted, disk full or not a valid zip (ZipException)
+                    onError(ErrorType.RESPONSE_INVALID, null)
                     return onEnd()
                 }
 
@@ -106,7 +115,14 @@ object DownloadService {
                 }
 
                 val p12File = File(extractDirPath + File.separator + p12FileName)
-                val encodedPfx = Base64.encodeToString(p12File.readBytes(), Base64.DEFAULT)
+                val encodedPfx = try {
+                    Base64.encodeToString(p12File.readBytes(), Base64.DEFAULT)
+                } catch (ex: IOException) {
+                    extractDir.deleteRecursively()
+                    zipFile.delete()
+                    onError(ErrorType.NO_CERT_FILE_FOUND, null)
+                    return onEnd()
+                }
 
                 // Save certificate for latter use
                 CertManager.saveCert(fileNameBase, p12FileName, encodedPfx)

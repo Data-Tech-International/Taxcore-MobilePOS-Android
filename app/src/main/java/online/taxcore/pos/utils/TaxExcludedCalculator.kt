@@ -29,10 +29,12 @@ object TaxExcludedCalculator {
         val net = (withoutTaxOnTotal * hundred)
             .divide(hundred + sumOf(TAX_ON_NET), MathContext.DECIMAL128)
 
+        val unitPriceTaxExcluded = net.divide(qty, MathContext.DECIMAL128)
+            .setScale(4, RoundingMode.HALF_UP)
+
         return Result(
-            unitPriceTaxExcluded = net.divide(qty, MathContext.DECIMAL128)
-                .setScale(4, RoundingMode.HALF_UP).toDouble(),
-            taxableAmount = net.setScale(4, RoundingMode.HALF_UP).toDouble()
+            unitPriceTaxExcluded = unitPriceTaxExcluded.toDouble(),
+            taxableAmount = (unitPriceTaxExcluded * qty).setScale(4, RoundingMode.HALF_UP).toDouble()
         )
     }
 }

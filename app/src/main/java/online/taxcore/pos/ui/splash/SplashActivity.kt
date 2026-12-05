@@ -49,8 +49,9 @@ class SplashActivity : BaseActivity() {
             PrefService(this)
         } catch (ex: Exception) {
             FirebaseCrashlytics.getInstance().recordException(ex)
-            cacheDir.deleteRecursively()
-            dataDir.deleteRecursively()
+            // Reset only the preferences and their master key; the Realm journal
+            // of signed invoices and the stored certificates are kept
+            PrefService.resetStorage(this)
             PrefService(this)
         }
 
@@ -104,7 +105,6 @@ class SplashActivity : BaseActivity() {
         }, 2000)
     }
 
-    @Throws(IOException::class)
     private fun createVsdcService(): ApiService? {
         return try {
             val activeCert = prefService.loadActiveCertName()
@@ -116,82 +116,77 @@ class SplashActivity : BaseActivity() {
 
             APIClient.vsdc(certAuthority)
 
-        } catch (err: Error) {
+        } catch (err: Exception) {
             longToast(getString(R.string.error_wrong_pass_or_file))
             return null
         }
     }
 
     private fun fetchTaxes() {
-        try {
-            val apiServer = createVsdcService()
+        val apiServer = createVsdcService()
 
-            if (apiServer == null) {
-                runOnUiThread {
-                    binding.splashLoadingBar.visibility = View.GONE
-                    DashboardActivity.start(this@SplashActivity, true)
-                }
-                return
-            }
-
-            val pac = prefService.loadGlobalPac()
-            if (pac.isNotEmpty()) {
-                val protocolVersion = prefService.loadProtocolVersion()
-                apiServer.getTaxes(protocolVersion.value, pac).enqueue(onFetchTaxLabelsCallback)
-            }
-        } catch (error: IOException) {
-            runOnUiThread {
-                @Suppress("DEPRECATION")
-                Handler().postDelayed({
-                    DashboardActivity.start(this, null)
-                }, 2000)
-            }
+        if (apiServer == null) {
+            binding.splashLoadingBar.visibility = View.GONE
+            DashboardActivity.start(this@SplashActivity, true)
+            return
         }
+
+        val pac = prefService.loadGlobalPac()
+        if (pac.isEmpty()) {
+            DashboardActivity.start(this@SplashActivity, null)
+            return
+        }
+
+        val protocolVersion = prefService.loadProtocolVersion()
+        apiServer.getTaxes(protocolVersion.value, pac).enqueue(onFetchTaxLabelsCallback)
     }
 
     private val onFetchTaxLabelsCallback = object : Callback<StatusResponse> {
         override fun onFailure(call: Call<StatusResponse>, t: Throwable) {
-            t.message?.let { _ ->
-
-                AppService.resetConfiguration {
-                    prefService.removeActiveCertName()
-                    prefService.removeConfiguration()
-                }
-
-                longToast(getString(R.string.error_general))
-                DashboardActivity.start(this@SplashActivity, null)
-            }
+            // Offline or SDC unreachable: keep the configuration and the saved tax rates
+            longToast(getString(R.string.warning_sdc_unreachable_cached_taxes))
+            DashboardActivity.start(this@SplashActivity, null)
         }
 
         override fun onResponse(call: Call<StatusResponse>, response: Response<StatusResponse>) {
 
             if (response.isSuccessful.not()) {
-                val errorMessage = response.errorBody()?.string()
-                errorMessage?.let { _ ->
-                    if (errorMessage.startsWith("<!DOCTYPE html", true)) {
-                        val parsedMsg =
-                            errorMessage.substringAfter("<h3>").substringBefore("</h3>")
-                        longToast(parsedMsg)
-                    }
+                val errorMessage = try {
+                    response.errorBody()?.string()
+                } catch (e: IOException) {
+                    null
+                }
 
+                val isAuthError = response.code() == 401 || response.code() == 403 ||
+                        errorMessage?.contains("PAC") == true
+
+                if (isAuthError) {
+                    // The SDC rejected the certificate or PAC, configure again
                     AppService.resetConfiguration {
                         prefService.removeConfiguration()
                         prefService.setAppConfigured(false)
                     }
 
-                        longToast(getString(R.string.error_general))
-
-                    DashboardActivity.start(this@SplashActivity, null)
+                    longToast(getString(R.string.error_sdc_credentials_rejected))
+                } else {
+                    // Server or other errors: keep the configuration and the saved tax rates
+                    longToast(getString(R.string.warning_sdc_unreachable_cached_taxes))
                 }
+
+                DashboardActivity.start(this@SplashActivity, null)
                 return
             }
 
-            response.body()?.let { taxRateResponse ->
-
+            val taxRateResponse = response.body()
+            val isTaxesSaved = taxRateResponse?.let {
                 val certOid = prefService.loadCertData().tinOid
-                val taxItems = taxRateResponse.getTaxLabels(certOid)
+                val taxItems = it.getTaxLabels(certOid)
 
                 TaxesManager.replaceActiveTaxItems(taxItems)
+            } ?: false
+
+            if (isTaxesSaved.not()) {
+                longToast(getString(R.string.warning_sdc_unreachable_cached_taxes))
             }
 
             DashboardActivity.start(this@SplashActivity, null)

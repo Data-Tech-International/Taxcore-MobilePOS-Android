@@ -24,9 +24,12 @@ object CertManager {
             return cert
         }
 
+        // queryFirst returns an unmanaged copy: save it, otherwise the
+        // re-downloaded pfx is lost while its new password is stored
         certItem.uid = uid
         certItem.name = name
         certItem.pfxData = data
+        certItem.save()
 
         return certItem
 

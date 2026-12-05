@@ -115,6 +115,7 @@ object JournalManager {
         return Journal().querySorted("date", sort).toMutableList()
     }
 
+    /** [invoiceItemsJson] is the selected items as [itemsToJson] serializes them */
     fun saveItem(
             body: InvoiceResponse,
             buyerId: String,
@@ -122,11 +123,8 @@ object JournalManager {
             transactionType: String,
             invoiceType: String,
             buyerCostCenter: String,
-            items: MutableList<Item>
+            invoiceItemsJson: String
     ) {
-
-        val gson = GsonBuilder().create()
-        val invoiceItemsJson = gson.toJson(items)
 
         // Add a journal
         val journal = Journal()
@@ -135,7 +133,8 @@ object JournalManager {
             rec = 1
             total = body.totalAmount
             id = body.journal.toString()
-            qrCode = body.verificationQRCode.toString()
+            // Empty when the SDC sent no QR code, never the string "null"
+            qrCode = body.verificationQRCode.orEmpty()
             message = body.messages.toString()
             invoiceNumber = body.invoiceNumber.toString()
             RequestedBy = body.requestedBy
@@ -161,6 +160,8 @@ object JournalManager {
             save()
         }
     }
+
+    fun itemsToJson(items: List<Item>): String = GsonBuilder().create().toJson(items)
 
     fun resetFilter() {
         buyerTin = ""

@@ -32,9 +32,9 @@ class AlertDialogHelper {
         fun showSimpleAlertDialog(activity: FragmentActivity?, message: String) {
             val builder = activity?.let {
                 AlertDialog.Builder(it)
-                        .setTitle("Error message")
+                        .setTitle(R.string.error_title)
                         .setMessage(message)
-                        .setPositiveButton("Ok") { dialog, _ ->
+                        .setPositiveButton(R.string.ok) { dialog, _ ->
                             dialog.cancel()
                         }.create()
             }

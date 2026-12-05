@@ -434,4 +434,36 @@
     <string name="error_wrong_json_type">Pogrešan JSON format</string>
     <string name="error_invalid_json_format">Neispravan JSON format</string>
     <string name="error_unable_to_import_journal">Uvoz žurnala nije moguć</string>
+
+    <string name="esdc_status_1999">Nedefinisano upozorenje</string>
+    <string name="esdc_status_2220">Komunikacija sa bezbjednosnim elementom nije uspjela</string>
+    <string name="esdc_status_2230">Neusklađen protokol bezbjednosnog elementa</string>
+    <string name="esdc_status_2310">Neispravne poreske oznake</string>
+    <string name="esdc_status_2800">Obavezno polje</string>
+    <string name="esdc_status_2801">Vrijednost polja je predugačka</string>
+    <string name="esdc_status_2802">Vrijednost polja je prekratka</string>
+    <string name="esdc_status_2803">Neispravna dužina polja</string>
+    <string name="esdc_status_2804">Vrijednost polja je van opsega</string>
+    <string name="esdc_status_2805">Neispravna vrijednost polja</string>
+    <string name="esdc_status_2806">Neispravan format podataka</string>
+    <string name="esdc_status_2807">Lista je prekratka</string>
+    <string name="esdc_status_2808">Lista je predugačka</string>
+    <string name="esdc_status_2809">Bezbjednosnom elementu je istekao rok važenja</string>
+    <string name="error_sdc_network">PFR nije dostupan. Provjerite mrežnu vezu i pokušajte ponovo.</string>
+    <string name="error_sign_not_signed">Račun nije potpisan. Pokušajte ponovo.</string>
+    <string name="title_sign_outcome_unknown">Račun je možda već potpisan</string>
+    <string name="msg_sign_outcome_unknown">Veza je prekinuta prije odgovora PFR-a, pa je ovaj račun možda već potpisan. Prije slanja sljedećeg računa aplikacija će provjeriti kod PFR-a da li je potpisan. Do tada ne izdajte ovaj račun na drugi način.</string>
+    <string name="btn_discard_sign_check">Odbaci provjeru</string>
+    <string name="error_journal_save_failed">Račun je potpisan, ali nije sačuvan u žurnalu. Aplikacija će pokušati ponovo prije sljedećeg računa.</string>
+    <string name="error_general_with_code">Nešto nije u redu (HTTP %1$d). Pokušajte ponovo.</string>
+    <string name="warning_sdc_unreachable_cached_taxes">Osvježavanje poreskih stopa sa PFR-a nije uspjelo. Koriste se sačuvane poreske stope.</string>
+    <string name="error_sdc_credentials_rejected">PFR je odbio sačuvane pristupne podatke. Ponovo podesite aplikaciju.</string>
+    <string name="error_invalid_port">Port mora biti između 1 i 65535</string>
+    <string name="toast_journal_export_failed">Izvoz žurnala nije uspio.</string>
+    <string name="invoice_share_subject_from">%1$s od %2$s</string>
+    <string name="error_v4_unknown_tax_label">Poreska oznaka %1$s nije među važećim poreskim stopama. Uklonite je sa artikla prije potpisivanja.</string>
+    <string name="error_v4_unknown_tax_category">Tip poreske stope za oznaku %1$s nije poznat. Osvježite poreske stope ponovnim podešavanjem veze sa serverom.</string>
+    <string name="error_pdf_failed">Kreiranje PDF-a nije uspjelo.</string>
+    <string name="title_recovered_invoice">Prethodni račun je pronađen</string>
+    <string name="msg_recovered_invoice">Prethodna prodaja je potpisana, ali je njen odgovor izgubljen. Sada je sačuvana u žurnalu, a njen račun se prikazuje u nastavku.\n\nTrenutna prodaja JOŠ NIJE potpisana. Provjerite je i ponovo dodirnite Potpiši račun.</string>
 </resources>

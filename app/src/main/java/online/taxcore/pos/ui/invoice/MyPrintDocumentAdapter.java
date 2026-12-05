@@ -8,6 +8,8 @@ import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintDocumentInfo;
 
+import com.google.firebase.crashlytics.FirebaseCrashlytics;
+
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -44,6 +46,11 @@ public class MyPrintDocumentAdapter extends PrintDocumentAdapter {
     @Override
     public void onWrite(PageRange[] pageRanges, ParcelFileDescriptor parcelFileDescriptor,
                         CancellationSignal cancellationSignal, WriteResultCallback callback) {
+        if (cancellationSignal.isCanceled()) {
+            callback.onWriteCancelled();
+            return;
+        }
+
         InputStream input = null;
         OutputStream output = null;
 
@@ -57,13 +64,20 @@ public class MyPrintDocumentAdapter extends PrintDocumentAdapter {
             int bytesRead;
 
             while ((bytesRead = input.read(buf)) > 0) {
+                if (cancellationSignal.isCanceled()) {
+                    callback.onWriteCancelled();
+                    return;
+                }
                 output.write(buf, 0, bytesRead);
             }
 
             callback.onWriteFinished(new PageRange[]{PageRange.ALL_PAGES});
 
         } catch (Exception e) {
-            //Catch exception
+            // Exception type only, never the file content
+            FirebaseCrashlytics.getInstance().recordException(
+                    new IllegalStateException("Print write failed: " + e.getClass().getSimpleName()));
+            callback.onWriteFailed(e.getLocalizedMessage());
         } finally {
             try {
                 if (output != null) {

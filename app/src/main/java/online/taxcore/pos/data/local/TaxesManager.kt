@@ -1,5 +1,6 @@
 package online.taxcore.pos.data.local
 
+import com.google.firebase.crashlytics.FirebaseCrashlytics
 import io.realm.Realm
 import io.realm.kotlin.createObject
 import io.realm.kotlin.where
@@ -15,9 +16,10 @@ object TaxesManager {
         return list.add(position, taxes)
     }
 
-    fun replaceActiveTaxItems(taxItems: List<TaxItem>) {
+    /** Returns false when the tax rates could not be saved */
+    fun replaceActiveTaxItems(taxItems: List<TaxItem>): Boolean {
         val realm = Realm.getDefaultInstance()
-        try {
+        return try {
             realm.executeTransaction {
                 // remove a item field
                 realm.where<TaxesSettings>().findAll().deleteAllFromRealm()
@@ -35,8 +37,10 @@ object TaxesManager {
                     addItem(0, taxes)
                 }
             }
+            true
         } catch (e: Exception) {
-            print(e)
+            FirebaseCrashlytics.getInstance().recordException(e)
+            false
         } finally {
             realm.close()
         }

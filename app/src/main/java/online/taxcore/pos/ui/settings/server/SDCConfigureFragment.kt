@@ -21,6 +21,7 @@ import online.taxcore.pos.databinding.DropdownItemBinding
 import online.taxcore.pos.databinding.SdcConfigureFragmentBinding
 import online.taxcore.pos.extensions.checkRequiredFields
 import online.taxcore.pos.extensions.onTextChanged
+import online.taxcore.pos.helpers.SdcErrorHelper
 import online.taxcore.pos.ui.settings.SettingsDetailsActivity
 import online.taxcore.pos.utils.IPAddressFilter
 import online.taxcore.pos.utils.IPAddressFilterInterface
@@ -214,21 +215,9 @@ class SDCConfigureFragment : Fragment(R.layout.sdc_configure_fragment), IPAddres
         }
     }
 
-    @StringRes
-    private fun getMessageForStatus(status: String): Int {
-        return when (status) {
-            "0000" -> R.string.esdc_status_0000
-            "0100" -> R.string.esdc_status_0100
-            "1300" -> R.string.esdc_status_1300
-            "1500" -> R.string.esdc_status_1500
-            "2100" -> R.string.esdc_status_2100
-            "2110" -> R.string.esdc_status_2110
-            "2400" -> R.string.esdc_status_2400
-            else -> R.string.error_general
-        }
-    }
-
     private fun pingSdcConfiguration() {
+        if (validatePort().not()) return
+
         val loadingDialog = createLoadingDialog(R.string.loading_please_wait)
         val esdcEndpoint = generateServerEndpoint()
 
@@ -246,7 +235,7 @@ class SDCConfigureFragment : Fragment(R.layout.sdc_configure_fragment), IPAddres
                     longToast(getString(R.string.error_general))
                     return@pingEsdcServer
                 }
-                longToast(getString(getMessageForStatus(it)))
+                longToast(getString(SdcErrorHelper.messageForStatus(it)))
             },
             onEnd = {
                 loadingDialog.dismiss()
@@ -255,6 +244,9 @@ class SDCConfigureFragment : Fragment(R.layout.sdc_configure_fragment), IPAddres
     }
 
     private fun saveSdcConfiguration() {
+        // Never persist an endpoint with an invalid port
+        if (validatePort().not()) return
+
         val address = generateServerEndpoint()
 
         prefService.saveEsdcEndpoint(address)
@@ -273,6 +265,16 @@ class SDCConfigureFragment : Fragment(R.layout.sdc_configure_fragment), IPAddres
         val port = binding.esdcPortInput.text.toString()
 
         return "$chosenProtocol://$ipAddress:$port/".lowercase(Locale.ROOT)
+    }
+
+    private fun validatePort(): Boolean {
+        val port = binding.esdcPortInput.text.toString().trim().toIntOrNull()
+        val isPortValid = port != null && port in 1..65535
+
+        binding.esdcPortInputLayout.error =
+            if (isPortValid) null else getString(R.string.error_invalid_port)
+
+        return isPortValid
     }
 
     private fun validateFormFields() {
@@ -367,8 +369,8 @@ class SDCConfigureFragment : Fragment(R.layout.sdc_configure_fragment), IPAddres
                 longToast(getString(R.string.toast_configuration_changed))
                 activity?.onBackPressed()
             },
-            onError = {
-                longToast(getString(getMessageForStatus(it)))
+            onError = { type, detail ->
+                longToast(SdcErrorHelper.configErrorMessage(requireContext(), type, detail, isVsdc = false))
             },
             onEnd = {
                 loadingDialog.dismiss()

@@ -23,6 +23,7 @@ import com.afollestad.materialdialogs.datetime.datePicker
 import com.afollestad.materialdialogs.datetime.dateTimePicker
 import com.afollestad.materialdialogs.list.customListAdapter
 import com.afollestad.materialdialogs.list.listItemsSingleChoice
+import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import com.google.gson.reflect.TypeToken
@@ -47,9 +48,11 @@ import online.taxcore.pos.data.local.CertManager
 import online.taxcore.pos.data.local.InvoiceManager
 import online.taxcore.pos.data.local.JournalManager
 import online.taxcore.pos.data.local.TaxesManager
+import online.taxcore.pos.data.models.ErrorResponse
 import online.taxcore.pos.data.models.InvoiceResponse
 import online.taxcore.pos.data.models.Item
 import online.taxcore.pos.data.models.ItemV4
+import online.taxcore.pos.data.models.SignJournalData
 import online.taxcore.pos.data.params.InvoiceRequest
 import online.taxcore.pos.data.params.InvoiceRequestV4
 import online.taxcore.pos.data.params.PaymentItem
@@ -94,6 +97,7 @@ import online.taxcore.pos.extensions.roundingToDecimal
 import online.taxcore.pos.extensions.stringOrNull
 import online.taxcore.pos.extensions.visible
 import online.taxcore.pos.helpers.AlertDialogHelper
+import online.taxcore.pos.helpers.SdcErrorHelper
 import online.taxcore.pos.ui.catalog.ItemDetailActivity
 import online.taxcore.pos.utils.TCUtil
 import online.taxcore.pos.utils.TaxExcludedCalculator
@@ -104,10 +108,12 @@ import online.taxcore.pos.utils.toast
 import retrofit2.Call
 import retrofit2.Callback
 import retrofit2.Response
+import java.io.IOException
 import java.text.ParseException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import online.taxcore.pos.data.realm.Item as ItemModel
@@ -140,7 +146,11 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
     private var paymentDueDate: String? = null
     private var documentFunction: DocumentFunction? = null
 
-    private var dialogESDC: MaterialDialog? = null
+    // A sign request or signed-invoice lookup is in flight
+    private var isSignInProgress = false
+
+    // Signed while the state was saved, shown on resume with its fragment type
+    private var unshownReceipt: Pair<InvoiceResponse, String>? = null
 
     companion object {
         const val DATA_CACHE_INTERVAL = 15.0 // minutes
@@ -150,6 +160,14 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
 
         const val NEW_INVOICE_REQUEST = 200
         const val INVOICE_ID_EXTRA: String = "INVOICE_ID_EXTRA"
+
+        private val statusCodeRegex = Regex("^[0-9]{4}$")
+
+        private val knownCategoryTypes = setOf(
+            TaxExcludedCalculator.TAX_ON_NET,
+            TaxExcludedCalculator.TAX_ON_TOTAL,
+            TaxExcludedCalculator.AMOUNT_PER_QUANTITY
+        )
     }
 
     override fun onAttach(context: Context) {
@@ -243,6 +261,11 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
         super.onResume()
 
         updateUI()
+
+        unshownReceipt?.let { (signedInvoice, fragmentType) ->
+            unshownReceipt = null
+            showReceipt(signedInvoice, fragmentType)
+        }
     }
 
     override fun onDestroyView() {
@@ -597,6 +620,12 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
     }
 
     private fun signInvoiceListener() {
+        if (isSignInProgress) return
+
+        findV4TaxError()?.let { errorMessage ->
+            AlertDialogHelper.showSimpleAlertDialog(activity, errorMessage)
+            return
+        }
 
         // VSDC Server selected
         val isVSDCSelected = prefService.useVSDCServer()
@@ -626,6 +655,28 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
         }
     }
 
+    /**
+     * Under v4 every tax label on the invoice must be in the current tax rates with a
+     * known category type, otherwise the tax-excluded amounts would be wrong.
+     */
+    private fun findV4TaxError(): String? {
+        if (protocolVersion != ProtocolVersion.V4) return null
+
+        val currentTaxes = TaxesManager.getAllTaxes().associateBy { it.code }
+        val invoiceLabels = InvoiceManager.selectedItems
+            .flatMap { item -> item.tax.map { it.code } }
+            .distinct()
+
+        invoiceLabels.firstOrNull { it !in currentTaxes }?.let {
+            return getString(R.string.error_v4_unknown_tax_label, it)
+        }
+
+        invoiceLabels.firstOrNull { currentTaxes.getValue(it).categoryType !in knownCategoryTypes }
+            ?.let { return getString(R.string.error_v4_unknown_tax_category, it) }
+
+        return null
+    }
+
     private fun createVsdcService(): ApiService? {
         return try {
             val activeCertName = prefService.loadActiveCertName()
@@ -635,8 +686,8 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
             val ca = CertAuthority.certificateParams(cert!!.pfxData, pfxPass)
 
             APIClient.vsdc(ca)
-        } catch (ex: Error) {
-            longToast(getString(R.string.error_wrong_pass_or_file))
+        } catch (ex: Exception) {
+            // KeyStore load, missing certificate, invalid V-SDC address or TLS setup
             null
         }
     }
@@ -647,65 +698,53 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
     }
 
     private fun verifyEsdcPin(pinCode: String) {
-        dialogESDC = createLoadingDialog(R.string.loading_please_wait)
+        setSignInProgress(true)
+        val loadingDialog = createLoadingDialog(R.string.loading_please_wait)
 
         val esdcService = createESDCService()
         val verifyRequest = esdcService?.verifyPin(protocolVersion.value, pinCode)
 
-        if (verifyRequest == null) {
-            dialogESDC?.dismiss()
-            longToast(getString(R.string.toast_esdc_address_invalid))
+        if (esdcService == null || verifyRequest == null) {
+            finishSigning(loadingDialog)
+            showLongToast(R.string.toast_esdc_address_invalid)
             return
         }
 
         verifyRequest.enqueue(object : Callback<String> {
             override fun onFailure(call: Call<String>, t: Throwable) {
-                t.message?.let { longToast(it) }
-                dialogESDC?.dismiss()
+                // Do not resend the same PIN silently on the next Finish
+                AppSession.pinCode = ""
+                finishSigning(loadingDialog)
+                showLongToast(R.string.error_sdc_network)
             }
 
             override fun onResponse(call: Call<String>, response: Response<String>) {
                 if (response.isSuccessful.not()) {
-                    dialogESDC?.dismiss()
-                    // TODO: Improve error handling
-                    AlertDialogHelper.showSimpleAlertDialog(
-                        activity,
-                        getString(R.string.error_general)
-                    )
+                    AppSession.pinCode = ""
+                    finishSigning(loadingDialog)
+                    showSdcErrorResponse(response.code(), readErrorBody(response))
                     return
                 }
 
-                when (val cardStatus = response.body()!!) {
-                    "0100" -> {
-                        //PIN is valid save it to session
-                        AppSession.pinCode = pinCode
-                        prefService.saveCredentialsTime()
-                        toast(getString(getMessageForStatus(cardStatus)))
-                        signEsdcInvoice()
-                        return
-                    }
-
-                    else -> longToast(getString(getMessageForStatus(cardStatus)))
+                val cardStatus = response.body().orEmpty()
+                if (cardStatus == "0100") {
+                    //PIN is valid save it to session
+                    AppSession.pinCode = pinCode
+                    prefService.saveCredentialsTime()
+                    showToast(SdcErrorHelper.messageForStatus(cardStatus))
+                    signEsdcInvoice(esdcService, loadingDialog)
+                    return
                 }
 
-                dialogESDC?.dismiss()
+                AppSession.pinCode = ""
+                // Status codes only, never the PIN or the raw body
+                val statusCode = cardStatus.takeIf { it.matches(statusCodeRegex) } ?: "unexpected"
+                recordNonFatal("PIN verification failed: $statusCode")
+
+                finishSigning(loadingDialog)
+                showLongToast(SdcErrorHelper.messageForStatus(cardStatus))
             }
         })
-    }
-
-    @StringRes
-    private fun getMessageForStatus(status: String): Int {
-        return when (status) {
-            "0000" -> R.string.esdc_status_0000
-            "0100" -> R.string.esdc_status_0100
-            "1300" -> R.string.esdc_status_1300
-            "1500" -> R.string.esdc_status_1500
-            "2100" -> R.string.esdc_status_2100
-            "2110" -> R.string.esdc_status_2110
-            "2210" -> R.string.esdc_status_2210
-            "2400" -> R.string.esdc_status_2400
-            else -> R.string.error_general
-        }
     }
 
     private fun showPinInputDialog() {
@@ -1033,122 +1072,463 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
         )
 
     private fun signVsdcInvoiceReceipt(inputPac: String) {
+        setSignInProgress(true)
         val loadingDialog = createLoadingDialog(R.string.loading_please_wait)
 
         AppSession.pacCode = inputPac
         prefService.saveCredentialsTime()
 
         runAsync {
+            // Loading the certificate and building the TLS client is slow
             val vsdcService = createVsdcService()
-            val call = when (protocolVersion) {
-                ProtocolVersion.V3 -> vsdcService?.createInvoice(
-                    protocolVersion.value,
-                    inputPac,
-                    prepareInvoiceRequestBody()
-                )
 
-                ProtocolVersion.V4 -> vsdcService?.createInvoiceV4(
-                    protocolVersion.value,
-                    inputPac,
-                    prepareInvoiceRequestBodyV4()
-                )
-            }
-
-            if (call == null) {
-                runOnUiThread {
-                    longToast(getString(R.string.error_invalid_vsdc))
+            runOnUiThread {
+                if (vsdcService == null) {
                     AppSession.resetSessionCredentials()
-                    loadingDialog.dismiss()
+                    finishSigning(loadingDialog)
+                    showLongToast(R.string.error_invalid_vsdc)
+                    return@runOnUiThread
                 }
-                return@runAsync
+
+                signWithPendingCheck(
+                    loadingDialog,
+                    createInvoice = { requestId ->
+                        when (protocolVersion) {
+                            ProtocolVersion.V3 -> vsdcService.createInvoice(
+                                protocolVersion.value,
+                                inputPac,
+                                requestId,
+                                prepareInvoiceRequestBody()
+                            )
+
+                            ProtocolVersion.V4 -> vsdcService.createInvoiceV4(
+                                protocolVersion.value,
+                                inputPac,
+                                requestId,
+                                prepareInvoiceRequestBodyV4()
+                            )
+                        }
+                    },
+                    getInvoice = { requestId ->
+                        vsdcService.getInvoice(protocolVersion.value, inputPac, requestId)
+                    }
+                )
             }
-
-            call.enqueue(onSignInvoiceCallback(loadingDialog))
         }
     }
 
-    private fun signEsdcInvoice() {
-        val esdcService = createESDCService()
-        val call = when (protocolVersion) {
-            ProtocolVersion.V3 -> esdcService?.createInvoice(
-                protocolVersion.value,
-                prepareInvoiceRequestBody()
-            )
+    private fun signEsdcInvoice(esdcService: ApiServiceESDC, loadingDialog: MaterialDialog) {
+        signWithPendingCheck(
+            loadingDialog,
+            createInvoice = { requestId ->
+                when (protocolVersion) {
+                    ProtocolVersion.V3 -> esdcService.createInvoice(
+                        protocolVersion.value,
+                        requestId,
+                        prepareInvoiceRequestBody()
+                    )
 
-            ProtocolVersion.V4 -> esdcService?.createInvoiceV4(
-                protocolVersion.value,
-                prepareInvoiceRequestBodyV4()
-            )
-        }
-
-        dialogESDC?.let {
-            call?.enqueue(onSignInvoiceCallback(it))
-        }
+                    ProtocolVersion.V4 -> esdcService.createInvoiceV4(
+                        protocolVersion.value,
+                        requestId,
+                        prepareInvoiceRequestBodyV4()
+                    )
+                }
+            },
+            getInvoice = { requestId ->
+                esdcService.getInvoice(protocolVersion.value, requestId)
+            }
+        )
     }
 
-    private fun onSignInvoiceCallback(dialog: MaterialDialog): Callback<InvoiceResponse> {
+    /**
+     * A request id is pending when an earlier sign request ended without a known outcome.
+     * That invoice may be signed already, so ask the SDC first and send a new request
+     * only when it was not signed.
+     */
+    private fun signWithPendingCheck(
+        loadingDialog: MaterialDialog,
+        createInvoice: (requestId: String) -> Call<InvoiceResponse>,
+        getInvoice: (requestId: String) -> Call<InvoiceResponse>
+    ) {
+        if (_binding == null) {
+            finishSigning(loadingDialog)
+            return
+        }
+
+        val journalData = collectJournalData()
+        val pendingRequestId = prefService.loadPendingSignRequestId()
+
+        if (pendingRequestId.isEmpty()) {
+            sendSignRequest(loadingDialog, journalData, createInvoice, getInvoice)
+            return
+        }
+
+        lookupSignedInvoice(
+            loadingDialog,
+            pendingRequestId,
+            getInvoice,
+            onFound = { signedInvoice ->
+                finishSigning(loadingDialog)
+                handleRecoveredInvoice(signedInvoice, journalData)
+            },
+            onNotFound = {
+                prefService.clearPendingSignRequest()
+                sendSignRequest(loadingDialog, journalData, createInvoice, getInvoice)
+            }
+        )
+    }
+
+    private fun sendSignRequest(
+        loadingDialog: MaterialDialog,
+        journalData: SignJournalData,
+        createInvoice: (requestId: String) -> Call<InvoiceResponse>,
+        getInvoice: (requestId: String) -> Call<InvoiceResponse>
+    ) {
+        // The request body is built from the form
+        if (_binding == null) {
+            finishSigning(loadingDialog)
+            return
+        }
+
+        // RequestId (max 32 chars) lets the SDC find this invoice if the response is lost
+        val requestId = UUID.randomUUID().toString().replace("-", "")
+        val call = createInvoice(requestId)
+
+        prefService.savePendingSignRequest(requestId, journalData.toJson())
+        call.enqueue(onSignInvoiceCallback(loadingDialog, requestId, journalData, getInvoice))
+    }
+
+    private fun onSignInvoiceCallback(
+        dialog: MaterialDialog,
+        requestId: String,
+        journalData: SignJournalData,
+        getInvoice: (requestId: String) -> Call<InvoiceResponse>
+    ): Callback<InvoiceResponse> {
         return object : Callback<InvoiceResponse> {
             override fun onFailure(call: Call<InvoiceResponse>, t: Throwable) {
-                t.message?.let { longToast(it) }
-                AppSession.resetSessionCredentials()
-                dialog.dismiss()
+                when (SdcErrorHelper.classifySignFailure(t)) {
+                    SdcErrorHelper.SignFailure.NOT_SENT -> {
+                        // The SDC was never reached: keep the form and the credentials
+                        prefService.clearPendingSignRequest()
+                        finishSigning(dialog)
+                        showLongToast(R.string.error_sdc_network)
+                    }
+
+                    SdcErrorHelper.SignFailure.OUTCOME_UNKNOWN -> {
+                        recordNonFatal("Sign outcome unknown: ${t.javaClass.simpleName}")
+                        lookupSignedInvoice(
+                            dialog,
+                            requestId,
+                            getInvoice,
+                            onFound = { onSentInvoiceFound(dialog, it, journalData) },
+                            onNotFound = { onInvoiceNotSigned(dialog) }
+                        )
+                    }
+                }
             }
 
             override fun onResponse(call: Call<InvoiceResponse>, res: Response<InvoiceResponse>) {
-                try {
-
-                    if (res.isSuccessful) {
-                        val invoiceResponse = res.body()
-                        dialog.dismiss()
-                        handleSuccessfulInvoiceSign(invoiceResponse)
+                if (res.isSuccessful) {
+                    val invoiceResponse = res.body()
+                    if (invoiceResponse == null) {
+                        recordNonFatal("Sign outcome unknown: HTTP ${res.code()} without body")
+                        lookupSignedInvoice(
+                            dialog,
+                            requestId,
+                            getInvoice,
+                            onFound = { onSentInvoiceFound(dialog, it, journalData) },
+                            onNotFound = { onInvoiceNotSigned(dialog) }
+                        )
                         return
                     }
 
-                    AppSession.resetSessionCredentials()
-
-                    val errorMessage = res.errorBody()?.string()
-                    if (errorMessage?.contains("PAC")!! && errorMessage.isNotEmpty()) {
-                        longToast(getString(R.string.error_provide_valid_pac))
-                        return
-                    }
-
-                    longToast(getString(R.string.error_general))
-                } catch (e: NullPointerException) {
-                    longToast(res.message())
-                } finally {
-                    dialog.dismiss()
+                    finishSigning(dialog)
+                    handleSuccessfulInvoiceSign(invoiceResponse, journalData)
+                    return
                 }
+
+                // A gateway error: the SDC behind the gateway may have signed the invoice
+                if (res.code() == 502 || res.code() == 504) {
+                    recordNonFatal("Sign outcome unknown: HTTP ${res.code()}")
+                    lookupSignedInvoice(
+                        dialog,
+                        requestId,
+                        getInvoice,
+                        onFound = { onSentInvoiceFound(dialog, it, journalData) },
+                        onNotFound = { onInvoiceNotSigned(dialog) }
+                    )
+                    return
+                }
+
+                // The SDC rejected the request, the invoice is not signed
+                prefService.clearPendingSignRequest()
+                finishSigning(dialog)
+                handleSignErrorResponse(res.code(), readErrorBody(res))
             }
         }
     }
 
-    private fun handleSuccessfulInvoiceSign(signedInvoice: InvoiceResponse?) {
-        signedInvoice?.let { invoice ->
-            prefService.saveEsdcLocation(signedInvoice.locationName)
-            saveJournalItem(invoice)
-            resetInvoice()
+    /**
+     * Get Last Signed Invoice for [requestId]: calls [onFound] or [onNotFound];
+     * when the lookup itself fails the request id stays pending and nothing new is sent.
+     */
+    private fun lookupSignedInvoice(
+        dialog: MaterialDialog,
+        requestId: String,
+        getInvoice: (requestId: String) -> Call<InvoiceResponse>,
+        onFound: (signedInvoice: InvoiceResponse) -> Unit,
+        onNotFound: () -> Unit
+    ) {
+        getInvoice(requestId).enqueue(object : Callback<InvoiceResponse> {
+            override fun onFailure(call: Call<InvoiceResponse>, t: Throwable) {
+                onSignLookupFailed(dialog, "Sign lookup failed: ${t.javaClass.simpleName}")
+            }
 
-            FiscalInvoiceFragment.showFiscalDialog(
-                activity?.supportFragmentManager,
-                invoice.journal.toString(),
-                invoice.verificationQRCode.toString(),
-                invoice.invoiceNumber.toString(),
-                invoice.verificationUrl,
-                invoiceActionType
-            )
+            override fun onResponse(call: Call<InvoiceResponse>, res: Response<InvoiceResponse>) {
+                if (res.isSuccessful.not()) {
+                    onSignLookupFailed(dialog, "Sign lookup failed: HTTP ${res.code()}")
+                    return
+                }
+
+                val signedInvoice = res.body()
+                if (signedInvoice == null || signedInvoice.invoiceNumber.isNullOrEmpty()) {
+                    onNotFound()
+                    return
+                }
+
+                onFound(signedInvoice)
+            }
+        })
+    }
+
+    /** The request sent in this attempt was signed: same sale as the form */
+    private fun onSentInvoiceFound(
+        dialog: MaterialDialog,
+        signedInvoice: InvoiceResponse,
+        journalData: SignJournalData
+    ) {
+        finishSigning(dialog)
+        handleSuccessfulInvoiceSign(signedInvoice, journalData)
+    }
+
+    /**
+     * An older pending request was signed. It belongs to the sale persisted with its
+     * request id, which may not be the sale on the form now: the form is reset only
+     * when it is the same sale, otherwise it stays unsigned for the cashier to review.
+     */
+    private fun handleRecoveredInvoice(signedInvoice: InvoiceResponse, currentData: SignJournalData) {
+        val pendingData = SignJournalData.fromJson(prefService.loadPendingSignJournalData())
+
+        if (pendingData != null && pendingData.isSameSale(currentData)) {
+            handleSuccessfulInvoiceSign(signedInvoice, pendingData)
+            return
+        }
+
+        if (pendingData == null) {
+            recordNonFatal("Recovered invoice without journal data")
+        }
+
+        // Never the current form: it is a different, unsigned sale
+        val isJournalSaved = saveSignedInvoice(signedInvoice, pendingData ?: SignJournalData.EMPTY)
+
+        if (isAdded.not() || _binding == null) return
+
+        if (isJournalSaved.not()) {
+            longToast(getString(R.string.error_journal_save_failed))
+        }
+
+        MaterialDialog(requireContext()).show {
+            title(R.string.title_recovered_invoice)
+            message(R.string.msg_recovered_invoice)
+            cancelable(false)
+            cancelOnTouchOutside(false)
+
+            // "normal": closing this receipt must not close a copy/refund screen
+            positiveButton(R.string.ok) {
+                showReceipt(signedInvoice, "normal")
+            }
         }
     }
 
-    private fun saveJournalItem(signedInvoice: InvoiceResponse) {
+    private fun onInvoiceNotSigned(dialog: MaterialDialog) {
+        prefService.clearPendingSignRequest()
+        finishSigning(dialog)
+
+        if (isAdded.not()) return
+        AlertDialogHelper.showSimpleAlertDialog(activity, getString(R.string.error_sign_not_signed))
+    }
+
+    private fun onSignLookupFailed(dialog: MaterialDialog, reason: String) {
+        recordNonFatal(reason)
+        finishSigning(dialog)
+        showSignOutcomeUnknownDialog()
+    }
+
+    private fun showSignOutcomeUnknownDialog() {
+        if (isAdded.not()) return
+
+        MaterialDialog(requireContext()).show {
+            title(R.string.title_sign_outcome_unknown)
+            message(R.string.msg_sign_outcome_unknown)
+            cancelable(false)
+            cancelOnTouchOutside(false)
+
+            positiveButton(R.string.ok)
+
+            // Escape hatch for an SDC that never answers the lookup
+            @Suppress("DEPRECATION")
+            neutralButton(R.string.btn_discard_sign_check) {
+                prefService.clearPendingSignRequest()
+            }
+        }
+    }
+
+    private fun handleSignErrorResponse(httpCode: Int, errorBody: String?) {
+        val error = ErrorResponse.parse(errorBody)
+
+        // Status and TaxCore error codes only, never the body
+        val errorCodes = error?.errorCodes.orEmpty().filter { code -> code.all { it.isDigit() } }
+        recordNonFatal("Sign request failed: HTTP $httpCode codes=$errorCodes")
+
+        // Validation errors keep the PAC/PIN, only rejected credentials are reset
+        if (SdcErrorHelper.isCredentialError(httpCode, errorBody, error)) {
+            AppSession.resetSessionCredentials()
+        }
+
+        showSdcErrorResponse(httpCode, errorBody, error)
+    }
+
+    private fun showSdcErrorResponse(
+        httpCode: Int,
+        errorBody: String?,
+        error: ErrorResponse? = ErrorResponse.parse(errorBody)
+    ) {
+        if (isAdded.not()) return
+
+        val message = when {
+            SdcErrorHelper.isPacError(errorBody) -> getString(R.string.error_provide_valid_pac)
+            error == null -> getString(R.string.error_general_with_code, httpCode)
+            else -> SdcErrorHelper.describe(error) { code ->
+                SdcErrorHelper.messageFor(code)?.let { getString(it) } ?: code
+            } ?: getString(R.string.error_general)
+        }
+
+        AlertDialogHelper.showSimpleAlertDialog(activity, message)
+    }
+
+    private fun readErrorBody(response: Response<*>): String? = try {
+        response.errorBody()?.string()
+    } catch (e: IOException) {
+        null
+    }
+
+    private fun handleSuccessfulInvoiceSign(signedInvoice: InvoiceResponse, journalData: SignJournalData) {
+        // The invoice is signed: store it first and without the view,
+        // the screen may be gone by the time the response arrives
+        val isJournalSaved = saveSignedInvoice(signedInvoice, journalData)
+
+        if (isAdded.not() || _binding == null) {
+            // The screen is gone; drop the signed items so the sale is not offered again
+            InvoiceManager.selectedItems.clear()
+            return
+        }
+
+        if (isJournalSaved.not()) {
+            longToast(getString(R.string.error_journal_save_failed))
+        }
+
+        resetInvoice()
+        showReceipt(signedInvoice)
+    }
+
+    /** Saves a signed invoice to the journal; returns false when that failed */
+    private fun saveSignedInvoice(signedInvoice: InvoiceResponse, journalData: SignJournalData): Boolean {
+        prefService.saveEsdcLocation(signedInvoice.locationName)
+
+        val isJournalSaved = try {
+            saveJournalItem(signedInvoice, journalData)
+            true
+        } catch (e: Exception) {
+            // Exception type only, Realm messages can contain the journal
+            recordNonFatal("Journal save failed after sign: ${e.javaClass.simpleName}")
+            false
+        }
+
+        // Keep the request id pending when the journal entry is missing,
+        // the next sign attempt finds the invoice again and stores it
+        if (isJournalSaved) {
+            prefService.clearPendingSignRequest()
+        }
+
+        return isJournalSaved
+    }
+
+    private fun showReceipt(signedInvoice: InvoiceResponse, fragmentType: String = invoiceActionType) {
+        val fragmentManager = activity?.supportFragmentManager ?: return
+
+        // Showing a dialog after onSaveInstanceState throws; show it on resume instead
+        if (fragmentManager.isStateSaved) {
+            unshownReceipt = signedInvoice to fragmentType
+            return
+        }
+
+        FiscalInvoiceFragment.showFiscalDialog(
+            fragmentManager,
+            signedInvoice.journal.toString(),
+            signedInvoice.verificationQRCode.orEmpty(),
+            signedInvoice.invoiceNumber.toString(),
+            signedInvoice.verificationUrl,
+            fragmentType
+        )
+    }
+
+    /** Journal fields of the form; items serialized now, as the journal stores them */
+    private fun collectJournalData() = SignJournalData(
+        buyerId = binding.invoiceBuyerTinInput.text.toString(),
+        paymentType = binding.invoicePaymentSelect.tag as String,
+        transactionType = binding.invoiceTransactionTypeSelect.tag as String,
+        invoiceType = binding.invoiceTypeSelect.tag as String,
+        buyerCostCenter = binding.invoiceBuyerCostCenterInput.text.toString(),
+        itemsJson = JournalManager.itemsToJson(InvoiceManager.selectedItems)
+    )
+
+    private fun saveJournalItem(signedInvoice: InvoiceResponse, journalData: SignJournalData) {
         JournalManager.saveItem(
             body = signedInvoice,
-            buyerId = binding.invoiceBuyerTinInput.text.toString(),
-            paymentType = binding.invoicePaymentSelect.tag as String,
-            transactionType = binding.invoiceTransactionTypeSelect.tag as String,
-            invoiceType = binding.invoiceTypeSelect.tag as String,
-            buyerCostCenter = binding.invoiceBuyerCostCenterInput.text.toString(),
-            items = InvoiceManager.selectedItems
+            buyerId = journalData.buyerId,
+            paymentType = journalData.paymentType,
+            transactionType = journalData.transactionType,
+            invoiceType = journalData.invoiceType,
+            buyerCostCenter = journalData.buyerCostCenter,
+            invoiceItemsJson = journalData.itemsJson
         )
+    }
+
+    private fun setSignInProgress(inProgress: Boolean) {
+        isSignInProgress = inProgress
+        if (_binding != null) {
+            validateInvoice()
+        }
+    }
+
+    private fun finishSigning(dialog: MaterialDialog) {
+        if (dialog.isShowing) {
+            dialog.dismiss()
+        }
+        setSignInProgress(false)
+    }
+
+    private fun showToast(@StringRes messageId: Int) {
+        if (isAdded) toast(getString(messageId))
+    }
+
+    private fun showLongToast(@StringRes messageId: Int) {
+        if (isAdded) longToast(getString(messageId))
+    }
+
+    private fun recordNonFatal(message: String) {
+        FirebaseCrashlytics.getInstance().recordException(IllegalStateException(message))
     }
 
     private fun resetInvoice() {
@@ -1225,7 +1605,7 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
         }
         binding.invoiceBuyerTinLayout.isErrorEnabled = buyerIdError != null
 
-        binding.invoiceFinishButton.isEnabled = isSubmitEnabled
+        binding.invoiceFinishButton.isEnabled = isSubmitEnabled and isSignInProgress.not()
     }
 
     @StringRes
@@ -1265,7 +1645,8 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
             PROFORMA.value -> getString(R.string.proforma)
             COPY.value -> getString(R.string.copy)
             TRAINING.value -> getString(R.string.training)
-            else -> throw Error("Unknown invoice type")
+            // Unknown or empty (journal entry recovered without data): no crash
+            else -> ""
         }
     }
 
@@ -1280,7 +1661,8 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
             WIRE_TRANSFER.value -> getString(R.string.wiretransfer)
             VOUCHER.value -> getString(R.string.voucher)
             MOBILE_MONEY.value -> getString(R.string.mobile_money)
-            else -> throw Error("Unknown payment type")
+            // Unknown or empty (journal entry recovered without data): no crash
+            else -> ""
         }
     }
 
@@ -1290,7 +1672,8 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
         return when (transactionType.lowercase(Locale.getDefault())) {
             SALE.value -> getString(R.string.sale)
             REFUND.value -> getString(R.string.refund)
-            else -> throw Error("Unknown transaction type")
+            // Unknown or empty (journal entry recovered without data): no crash
+            else -> ""
         }
     }
 

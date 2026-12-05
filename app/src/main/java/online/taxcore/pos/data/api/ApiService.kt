@@ -20,6 +20,7 @@ interface ApiService {
     fun createInvoice(
         @Path("version") version: String,
         @Header("PAC") pacValue: String,
+        @Header("RequestId") requestId: String,
         @Body payload: InvoiceRequest
     ): Call<InvoiceResponse>
 
@@ -28,7 +29,20 @@ interface ApiService {
     fun createInvoiceV4(
         @Path("version") version: String,
         @Header("PAC") pacValue: String,
+        @Header("RequestId") requestId: String,
         @Body payload: InvoiceRequestV4
+    ): Call<InvoiceResponse>
+
+    /**
+     * Get Last Signed Invoice: the invoice signed for the RequestId of a Create Invoice call.
+     * Not found is a 2xx with JSON null or an empty body, both converted to a null body.
+     */
+    @Headers("Content-Type: application/json")
+    @GET("api/{version}/invoices/{requestId}")
+    fun getInvoice(
+        @Path("version") version: String,
+        @Header("PAC") pacValue: String,
+        @Path("requestId") requestId: String
     ): Call<InvoiceResponse>
 
     @Headers("Content-Type: application/json")

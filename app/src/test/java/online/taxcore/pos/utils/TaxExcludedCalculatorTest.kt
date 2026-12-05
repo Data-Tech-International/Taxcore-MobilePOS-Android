@@ -1,5 +1,7 @@
 package online.taxcore.pos.utils
 
+import java.math.BigDecimal
+import java.math.RoundingMode
 import online.taxcore.pos.utils.TaxExcludedCalculator.AMOUNT_PER_QUANTITY
 import online.taxcore.pos.utils.TaxExcludedCalculator.LabelRate
 import online.taxcore.pos.utils.TaxExcludedCalculator.TAX_ON_NET
@@ -49,7 +51,7 @@ class TaxExcludedCalculatorTest {
             )
         )
 
-        assertEquals(9.3333, result.taxableAmount, 0.0)
+        assertEquals(9.3334, result.taxableAmount, 0.0)
         assertEquals(4.6667, result.unitPriceTaxExcluded, 0.0)
     }
 
@@ -63,4 +65,17 @@ class TaxExcludedCalculatorTest {
         assertEquals(10.0, zeroRate.taxableAmount, 0.0)
         assertEquals(2.5, zeroRate.unitPriceTaxExcluded, 0.0)
     }
+
+    @Test
+    fun taxableAmountIsRoundedUnitPriceTimesQuantity() {
+        val quantity = 3.0
+        val result = TaxExcludedCalculator.calculate(10.0, quantity, emptyList())
+
+        assertEquals(3.3333, result.unitPriceTaxExcluded, 0.0)
+        assertEquals(9.9999, result.taxableAmount, 0.0)
+        assertEquals(round4(result.unitPriceTaxExcluded * quantity), result.taxableAmount, 0.0)
+    }
+
+    private fun round4(value: Double): Double =
+        BigDecimal.valueOf(value).setScale(4, RoundingMode.HALF_UP).toDouble()
 }

@@ -26,6 +26,34 @@ class PrefService(context: Context) {
     companion object {
         private const val TAG = "PrefService"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+
+        // Reads the plain preferences only, so it works even when the
+        // encrypted preferences or the master key can not be opened
+        fun loadLocale(context: Context): Locale {
+            val lngTag = context.getSharedPreferences(PrefConstants.SP_NAME_KEY, Context.MODE_PRIVATE)
+                .getString(PrefConstants.APP_LOCALE, "en").orEmpty()
+            return Locale.forLanguageTag(lngTag)
+        }
+
+        /**
+         * Last-resort recovery when PrefService can not be created.
+         * Clears only the plain and encrypted preferences and the master key,
+         * so the Realm journal and stored certificates are kept.
+         */
+        fun resetStorage(context: Context) {
+            // clear() + commit() also drops the in-memory copy that
+            // getSharedPreferences() caches for the process
+            context.getSharedPreferences(PrefConstants.SP_SECURED_NAME_KEY, Context.MODE_PRIVATE)
+                .edit(commit = true) { clear() }
+            context.getSharedPreferences(PrefConstants.SP_NAME_KEY, Context.MODE_PRIVATE)
+                .edit(commit = true) { clear() }
+
+            val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE)
+            keyStore.load(null)
+            if (keyStore.containsAlias(MasterKeys.AES256_GCM_SPEC.keystoreAlias)) {
+                keyStore.deleteEntry(MasterKeys.AES256_GCM_SPEC.keystoreAlias)
+            }
+        }
     }
 
     private val keyGenParameterSpec: KeyGenParameterSpec = MasterKeys.AES256_GCM_SPEC
@@ -211,6 +239,34 @@ class PrefService(context: Context) {
         return Locale.forLanguageTag(lngTag)
     }
 
+    // Pending sign request
+
+    /**
+     * Saves the request id and the journal data of its sign attempt together.
+     * commit, so both are on disk before the request leaves the device.
+     */
+    fun savePendingSignRequest(requestId: String, journalDataJson: String) {
+        sharedPreferences.edit(commit = true) {
+            putString(PrefConstants.PENDING_SIGN_REQUEST_ID, requestId)
+            putString(PrefConstants.PENDING_SIGN_JOURNAL_DATA, journalDataJson)
+        }
+    }
+
+    fun loadPendingSignRequestId(): String {
+        return sharedPreferences.getString(PrefConstants.PENDING_SIGN_REQUEST_ID, "").orEmpty()
+    }
+
+    fun loadPendingSignJournalData(): String {
+        return sharedPreferences.getString(PrefConstants.PENDING_SIGN_JOURNAL_DATA, "").orEmpty()
+    }
+
+    fun clearPendingSignRequest() {
+        sharedPreferences.edit(commit = true) {
+            remove(PrefConstants.PENDING_SIGN_REQUEST_ID)
+            remove(PrefConstants.PENDING_SIGN_JOURNAL_DATA)
+        }
+    }
+
     fun setLanguage(locale: String) {
         sharedPreferences.edit { putString(PrefConstants.APP_LOCALE, locale) }
     }
@@ -333,6 +389,11 @@ class PrefService(context: Context) {
 
     private fun clearCorruptedEncryptedPreferences(context: Context) {
         try {
+            // Clear the in-memory copy cached by getSharedPreferences() as well,
+            // otherwise the retry reads the same corrupted keyset again
+            context.getSharedPreferences(PrefConstants.SP_SECURED_NAME_KEY, Context.MODE_PRIVATE)
+                .edit(commit = true) { clear() }
+
             // Clear the encrypted SharedPreferences file
             val sharedPrefsFile = File(
                 context.applicationInfo.dataDir + "/shared_prefs",

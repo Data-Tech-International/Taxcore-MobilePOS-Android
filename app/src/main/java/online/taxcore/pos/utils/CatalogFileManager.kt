@@ -115,7 +115,6 @@ object CatalogFileManager {
                 Log.wtf("ERROR", e)
                 FirebaseCrashlytics.getInstance().recordException(e)
                 onError(CatalogError.WRONG_DATA_TYPE)
-            } catch (e: java.lang.IndexOutOfBoundsException) {
             } catch (e: IndexOutOfBoundsException) {
                 Log.wtf("ERROR", e)
                 FirebaseCrashlytics.getInstance().recordException(e)

@@ -38,10 +38,10 @@ import online.taxcore.pos.databinding.DialogPacLayoutBinding
 import online.taxcore.pos.extensions.onTextChanged
 import online.taxcore.pos.extensions.replaceFragment
 import online.taxcore.pos.helpers.AlertDialogHelper
+import online.taxcore.pos.helpers.SdcErrorHelper
 import online.taxcore.pos.ui.settings.SettingsDetailsActivity
 import online.taxcore.pos.utils.isOffline
 import online.taxcore.pos.utils.longToast
-import java.io.IOException
 import java.util.Locale
 import javax.inject.Inject
 
@@ -140,7 +140,7 @@ class SDCServerFragment : PreferenceFragmentCompat(),
                         context?.getString(R.string.cancel)
                     )
                     { dialog, _ ->
-                        prefService.removeConfiguration()
+                        // Cancel keeps the configuration, only the switch is restored
                         switchPreferenceCompat?.isChecked = true
                         dialog.dismiss()
                     }.create().show()
@@ -311,8 +311,8 @@ class SDCServerFragment : PreferenceFragmentCompat(),
                 @Suppress("DEPRECATION")
                 activity?.onBackPressed()
             },
-            onError = {
-                longToast(getString(getMessageForStatus(it)))
+            onError = { type, detail ->
+                longToast(SdcErrorHelper.configErrorMessage(requireContext(), type, detail, isVsdc = false))
             },
             onEnd = {
                 configDialog.dismiss()
@@ -349,8 +349,8 @@ class SDCServerFragment : PreferenceFragmentCompat(),
                 }
 
             },
-            onError = {
-                longToast(getString(R.string.error_provide_valid_pac))
+            onError = { type, detail ->
+                longToast(SdcErrorHelper.configErrorMessage(requireContext(), type, detail, isVsdc = true))
             },
             onEnd = {
                 configDialog.cancel()
@@ -408,7 +408,8 @@ class SDCServerFragment : PreferenceFragmentCompat(),
                             CertAuthority.certificateParams(cert.pfxData, savedCertPass)
 
                         fetchConfig(pacInput, clientAuthority, cert.name)
-                    } catch (ex: IOException) {
+                    } catch (ex: Exception) {
+                        // Wrong password, corrupted or empty keystore
                         longToast(getString(R.string.error_wrong_pass_or_file))
                     }
                 }
@@ -494,7 +495,7 @@ class SDCServerFragment : PreferenceFragmentCompat(),
                 showPacInputDialog { pacInput ->
                     fetchConfig(pacInput, clientAuthority, certName)
                 }
-            } catch (e: IOException) {
+            } catch (e: Exception) {
                 longToast(getString(R.string.error_wrong_pass_or_file))
             }
         }
@@ -583,19 +584,5 @@ class SDCServerFragment : PreferenceFragmentCompat(),
             cancelable(false)  // calls setCancelable on the underlying dialog
             cancelOnTouchOutside(false)  // calls setCanceledOnTouchOutside on the underlying dialog
         }
-
-    @StringRes
-    private fun getMessageForStatus(status: String): Int {
-        return when (status) {
-            "0000" -> R.string.esdc_status_0000
-            "0100" -> R.string.esdc_status_0100
-            "1300" -> R.string.esdc_status_1300
-            "1500" -> R.string.esdc_status_1500
-            "2100" -> R.string.esdc_status_2100
-            "2110" -> R.string.esdc_status_2110
-            "2400" -> R.string.esdc_status_2400
-            else -> R.string.error_general
-        }
-    }
 
 }
