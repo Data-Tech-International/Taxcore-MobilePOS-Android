@@ -8,14 +8,19 @@ All notable changes to this project will be documented in this file.
 
 - **TBD** Invoice catalog search
 - **TBD** TaxRates valid from date
-- TaxCore POS-SDC protocol v4 support with a global "Protocol version" setting (v3 default)
-- Invoice category selector (B2C, B2B, B2G, G2C, G2B, G2G) and tax-excluded item amounts for v4 invoices
-- Optional v4 invoice fields: date of supply, document function and invoice additional fields (buyer name and address, seller bank account, invoice note, project name, payment due date, credit/debit note explanation)
-- Optional item unit of measure and item code, sent as v4 item additional fields
 
 ### Fixed
 
 - **TBD** Configuration response error handling
+
+## [4.0.0] - 2026-12-05
+
+### Added
+
+- TaxCore POS-SDC protocol v4 support with a global "Protocol version" setting (v3 default)
+- Invoice category selector (B2C, B2B, B2G, G2C, G2B, G2G) and tax-excluded item amounts for v4 invoices
+- Optional v4 invoice fields: date of supply, document function and invoice additional fields (buyer name and address, seller bank account, invoice note, project name, payment due date, credit/debit note explanation)
+- Optional item unit of measure and item code, sent as v4 item additional fields
 
 ## [3.5.2] - 2026-09-01
 
