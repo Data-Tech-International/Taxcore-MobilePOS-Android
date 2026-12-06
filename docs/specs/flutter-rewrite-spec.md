@@ -5,6 +5,7 @@
 | Status | Draft for review |
 | Date | 2026-12-05 |
 | Source of truth for app behaviour | Android app, branch `release/4.0.0`, working tree of 2026-12-05 |
+| Related app to port from | MPOS, `Clients/dti/mobile_pos_multiplatform`, commit `6ef03b4`. A separate app that stays in use. Section 19 |
 | Source of truth for the wire protocol | TaxCore help, "POS to SDC Protocol" and its child articles, read on 2026-12-05 at `https://tap.sandbox.taxcore.online/help/view/10567463/POS-to-SDC-Protocol/en-US` |
 | Targets | Android, iOS, Windows, macOS, Linux |
 
@@ -16,15 +17,15 @@ The rewrite replaces it with one Flutter codebase. The goals are listed in prior
 
 1. One codebase that builds mobile and desktop apps.
 2. Layers with one responsibility each, so a change to the protocol, the database or a screen touches one layer.
-3. Small widgets with a clear hierarchy, so a screen is a composition and holds no business logic.
-4. A redesigned SQLite schema on Drift, with typed columns, keys, relations and indexes.
-5. The same visual design and the same user flows as the Android app.
-6. Conformance with the published POS to SDC protocol, v3 and v4. Where the Android app and the protocol documentation differ, the documentation wins. Section 7.9 lists each difference.
+3. Screens composed from standard Material widgets with few custom widgets, so a screen is a composition and holds no business logic.
+4. Theming from the start: light and dark themes and flavour brand colours through one theme.
+5. A redesigned SQLite schema on Drift, with typed columns, keys, relations and indexes.
+6. A visual design close to the Android app and the same user flows.
+7. Conformance with the published POS to SDC protocol, v3 and v4. Where the Android app and the protocol documentation differ, the documentation wins. Section 7.9 lists each difference.
 
 ### 1.1 Non-goals
 
 - New POS features. Discounts, editable prices on the invoice, split payments and a cashier picker on the invoice screen do not exist today and stay out.
-- A dark theme. The Android app has none. The token structure in section 9 allows one later.
 - A web build. Mutual TLS with a client certificate, cleartext calls to a LAN device and native printing need `dart:io`.
 - Smart card or secure element access. The E-SDC device owns that.
 
@@ -103,7 +104,7 @@ Four layers. A layer imports only from the layers below it.
 |---|---|---|---|
 | Presentation | Screens, widgets, controllers, routing | Application, Domain | Drift, Dio, platform plugins |
 | Application | Use cases that coordinate more than one repository, for example signing | Domain, repository classes | Flutter widgets |
-| Domain | Entities, value types, rules, calculators, validators. Pure Dart | Dart SDK, `decimal` | Flutter, Drift, Dio, JSON annotations |
+| Domain | Entities, value types, rules, calculators, validators. Pure Dart | Dart SDK | Flutter, Drift, Dio, JSON annotations |
 | Data | Repositories, Drift tables and DAOs, SDC API clients, DTOs, secure storage, file codecs, platform adapters | Domain | Presentation |
 
 Rules that keep the layers honest.
@@ -127,17 +128,15 @@ lib/
     router.dart               go_router configuration
     bootstrap.dart            startup sequence, error reporting
   core/
+    (imports the packages in packages/: taxcore_money, taxcore_sdc, taxcore_certificate, taxcore_receipt)
     design_system/
-      tokens/                 colours, spacing, radii, typography, sizes
-      theme/                  ThemeData, theme extensions
-      atoms/
-      molecules/
-      organisms/
+      theme/                  buildTheme, brand colours, theme extensions
+      widgets/                the custom widgets of section 9.4
       layout/                 breakpoints, page scaffolds
-    domain/                   Money, Quantity, TaxLabel, AppFailure
+    domain/                   TaxLabel, AppFailure, shared entities
     database/                 Drift database, tables, migrations
-    sdc/                      SDC client, DTOs, TLS, error parsing
-    security/                 secure storage, certificate parsing
+    sdc/                      SdcRepository, providers, mapping to AppFailure
+    security/                 secure storage, certificate store
     platform/                 printing, scanning, file dialogs, share
     l10n/                     ARB files
   features/
@@ -152,13 +151,15 @@ lib/
     settings/                 hub, language, about
 ```
 
+Code that both TaxCore apps can use sits in `packages/` beside `lib/`, section 19.6. `core` and the features import the packages. A package imports no app code.
+
 Each feature has up to four folders: `presentation`, `application`, `domain`, `data`. A simple feature such as `taxes` omits the folders it does not need.
 
 ### 4.3 State management and dependency injection
 
-Riverpod 3 with code generation is the single mechanism for both.
+Riverpod 3 with hand written providers is the single mechanism for both. `drift_dev` is the only code generator in the project, as in MPOS. Decision D12.
 
-- `@riverpod` providers expose repositories, use cases and platform adapters.
+- `Provider` exposes repositories, use cases and platform adapters. The database and the secure store providers throw until `main` overrides them, so a test supplies its own.
 - A `Notifier` or `AsyncNotifier` per screen section that mutates data.
 - Drift `watch` queries are exposed as stream providers, so lists update without manual refresh. This replaces EventBus and `onResume` reloads.
 - Session secrets live in a `SessionCredentials` notifier in memory. It replaces `AppSession`.
@@ -180,22 +181,23 @@ Riverpod 3 with code generation is the single mechanism for both.
 
 | Purpose | Package |
 |---|---|
-| State and injection | `flutter_riverpod`, `riverpod_annotation`, `riverpod_generator` |
+| State and injection | `flutter_riverpod` |
 | Routing | `go_router` |
-| Database | `drift`, `drift_flutter`, `sqlite3_flutter_libs` |
+| Database | `drift`, `drift_dev`, `sqlite3` 3.x, which bundles the native library through build hooks |
 | HTTP | `dio` with `IOHttpClientAdapter` |
-| DTO and entity code generation | `json_serializable`, `freezed` |
-| Decimal arithmetic | `decimal` |
+| DTOs and entities | Hand written immutable classes with `toJson` and `fromJson` |
+| Decimal arithmetic | None. Integer value types and `BigInt`, section 5.1 |
+| PKCS12 and X.509 | `pkcs12_parser`, `pointycastle` |
 | Secure storage | `flutter_secure_storage` |
 | Localisation | `flutter_localizations`, `intl` |
 | PDF and printing | `pdf`, `printing` |
 | Camera barcode scanning on mobile | `mobile_scanner` |
-| File dialogs | `file_selector` |
+| File dialogs | `file_picker` |
 | Share sheet on mobile | `share_plus` |
 | Zip extraction | `archive` |
 | Ids | `uuid` |
 | App version | `package_info_plus` |
-| Network state | `connectivity_plus` |
+| Network state | None. A package cannot tell whether the SDC is reachable. The app probes `GET attention` |
 | Error reporting | `sentry_flutter` |
 | Tests | `flutter_test`, `mocktail`, `drift_dev` schema tests |
 
@@ -207,14 +209,15 @@ One package per task. Adding a second HTTP client, a second state library or a s
 
 | Type | Representation | Rule |
 |---|---|---|
-| `Money` | Integer minor units, 2 decimals | All arithmetic on integers. Created from user text or `Decimal`. |
+| `Money` | Integer minor units, 2 decimals | All arithmetic on integers. Parsed from user text with `.` or `,` |
+| `PreciseMoney` | Integer ten thousandths, 4 decimals | For the v4 tax excluded amounts |
 | `Quantity` | Integer thousandths, 3 decimals | Minimum 0.001. |
 | `TaxLabel` | Non-empty string | Compared case sensitively. |
 | `TaxCategoryType` | Enum `onNet` 0, `onTotal` 1, `amountPerQuantity` 2 | Unknown values map to `unknown` and block v4 signing. |
 | `RequestId` | 32 hex characters | UUID v4 without dashes. |
 | `ReferenceNumber` | String matching `^[0-9a-zA-Z]{8}-[0-9a-zA-Z]{8}-[0-9]+$` | |
 
-A line total is `round_half_up(unit_price × quantity, 2)`, computed with `Decimal`. The invoice total is the sum of the line totals. The payment amount equals the invoice total. This fixes the Android mismatch between the unrounded payment amount and the rounded item totals.
+A line total is `round_half_up(unit_price × quantity, 2)`, computed on integers. Half up rounds ties away from zero. The invoice total is the sum of the line totals. The payment amount equals the invoice total. This fixes the Android mismatch between the unrounded payment amount and the rounded item totals.
 
 ### 5.2 Enums and wire values
 
@@ -276,10 +279,14 @@ The required rule reads the draft fields. It does not depend on which control th
 1. `a = total − Σ rate(amountPerQuantity) × quantity`
 2. `b = a × 100 / (100 + Σ rate(onTotal))`
 3. `net = b × 100 / (100 + Σ rate(onNet))`
-4. `taxableAmount = round_half_up(net, 4)`
-5. `unitPriceTaxExcluded = round_half_up(net / quantity, 4)`
+4. `unitPriceTaxExcluded = round_half_up(net / quantity, 4)`
+5. `taxableAmount = round_half_up(unitPriceTaxExcluded × quantity, 4)`
 
-Use `Decimal` with at least 34 significant digits for the divisions, to match `MathContext.DECIMAL128`.
+Steps 1 to 3 are exact. The calculator keeps a `BigInt` numerator and denominator and rounds once in step 4. This gives the same results as the Android `MathContext.DECIMAL128` for every value in range.
+
+The formula follows the TaxCore article "Tax Amounts". Tax on total is the rate times the price with the regular taxes included, so it is divided out with `100 + rate`. A fixed amount per quantity is taken off first, and the other taxes are calculated on the remainder.
+
+MPOS uses a different formula, from its ADR 0004. It multiplies by `1 − T/100` and subtracts the fixed amount after. The two agree only for items with tax on net alone. This spec uses the Android formula. A draft whose result would be negative fails validation. MPOS clamps it to zero.
 
 **Same sale check.** Port `SignJournalData.isSameSale`. It compares buyer TIN, cost center, the three type values, and each line by name, barcode, quantity, price and tax labels in order.
 
@@ -420,7 +427,7 @@ One row. `id` is fixed at 1 by a check constraint.
 
 **`app_settings`**
 
-One row. Columns: `id` fixed at 1, `locale` TEXT default `en`.
+One row. Columns: `id` fixed at 1, `locale` TEXT default `en`, `theme_mode` TEXT default `system` with the values `system`, `light`, `dark`.
 
 **`invoices`**
 
@@ -533,7 +540,7 @@ Values are stored as given. The Android Base64 layer and the unused second PAC k
 - `SdcApi` is one class with the endpoint methods. V-SDC and E-SDC share the paths and bodies.
 - `SdcTransport` builds the Dio instance for a mode. The V-SDC transport adds the client certificate and the `PAC` header. The E-SDC transport adds neither.
 - `SdcRepository` returns domain results and maps errors to `AppFailure`.
-- DTOs use `json_serializable` with `includeIfNull: true`. Response DTOs ignore unknown keys.
+- DTOs are hand written. `toJson` writes null fields. `fromJson` ignores unknown keys and reads enum names without case.
 
 ### 7.2 Endpoints
 
@@ -724,15 +731,18 @@ Each code maps to a localised string `esdc_status_XXXX`. An unknown code is show
 | Y, country | 2 Fiji, 5 WA US, 6 Samoa, 8 Serbia |
 | Z, field | 5 backend API URL, 6 TIN, 7 V-SDC URL |
 
-The documentation confirms field 5 as the TaxCore.API URL. The parser splits the OID into parts and matches Z by equality. Android matches by the last character of the OID string. The subject gives `SERIALNUMBER` as UID, `OU` as location, `CN` and `O`. Country gives the currency symbol and the fallback logo: `FJ$`, `WS$`, `US$`, `RSD`.
+The documentation confirms field 5 as the TaxCore.API URL. The parser splits the OID into parts and matches Z by equality. Android matches by the last character of the OID string. The subject gives `SERIALNUMBER` as UID, `OU` as location, `CN` and `O`. The extension value is a DER string in some certificates and raw ASCII bytes in others. The parser tries DER first.
 
-**Client authentication.** The V-SDC transport builds a `SecurityContext` with `useCertificateChainBytes` and `usePrivateKeyBytes` from the PKCS12 bytes and password. TLS 1.2 is the minimum.
+The environment and country numbers X and Y are not documented by TaxCore, and real certificates carry values outside the Android tables. The app takes the country and the environment name from `environment-parameters`. The numbers are used only before configuration, for the fallback logo. The currency symbol comes from the country code: `FJ` gives `FJ$`, `WS` gives `WS$`, `US` gives `US$`, `RS` gives `RSD`.
+
+**Parsing.** `pkcs12_parser` opens the PKCS12 in pure Dart, including files with the legacy 3DES and RC2 encryption and a SHA-1 MAC. `pointycastle` walks the certificate for the subject and the extensions. MPOS has this working with tests on a modern and a legacy fixture. A wrong password and a MAC mismatch both map to `CertificateFailure(wrongPassword)`. Parsing runs on a background isolate.
+
+**Client authentication.** The V-SDC transport builds a `SecurityContext` with `useCertificateChainBytes` and `usePrivateKeyBytes` from the PKCS12 bytes and password. `allowLegacyUnsafeRenegotiation` is set to true, because the V-SDC asks for the client certificate in a TLS 1.2 renegotiation and the handshake fails without it. A new Dio instance is built when the certificate changes, because the adapter caches its HTTP client.
 
 **Server validation.** The V-SDC transport accepts every server certificate and host name, as the Android app does. This is decision D4. The acceptance is set in one place, `SdcTransport`, through `badCertificateCallback`, so a later change to validation touches one file. Section 11 states the consequence.
 
 **E-SDC.** HTTP to an IPv4 address and port on the LAN, as today. Android needs `usesCleartextTraffic`. iOS and macOS need `NSAllowsLocalNetworking` and a local network usage description.
 
-**Risk R1** in section 15 covers PKCS12 parsing in Dart.
 
 ### 7.6 Configuration flows
 
@@ -898,8 +908,8 @@ No fixed 2 second delay.
 | Reference time | Date and time picker, 24 hour, reset action. Filled from the stored invoice in copy and refund mode | When the reference number is valid and not empty |
 | Buyer TIN | 20 characters | Always |
 | Buyer cost center | 50 characters | When buyer TIN is not empty |
-| Invoice type, transaction type, payment type | Option sheet | Always |
-| Invoice category | Option sheet | v4 |
+| Invoice type, transaction type, payment type | Menu | Always |
+| Invoice category | Menu | v4 |
 | Date of supply, payment due date | Date picker with reset | v4 block |
 | Document function | Single choice with "none" | v4 block |
 | Credit note explanation, debit note explanation | 256 characters with counter | v4 block, by document function |
@@ -913,7 +923,9 @@ No fixed 2 second delay.
 - Scan looks up the barcode. A match adds the item. A second scan of an item already on the draft adds 1 to its quantity. No match opens the editor with the barcode filled in. An empty scan result is ignored.
 - A line shows name, tax label chips, barcode, quantity with 3 decimals, and line total.
 - Quantity is edited in a dialog: decimal input, up to 11 integer digits and 3 decimals, minimum 0.001.
-- Remove asks for confirmation.
+- Remove takes the line off at once and shows a snackbar with Undo. On phones a swipe also removes.
+- Under the sign button one line says why signing is blocked, for example "cart is empty" or "reference number required". The reasons come from the `DraftValidator` result.
+- The quantity dialog has minus and plus buttons and quick chips for 1, 2, 5 and 10.
 - A tax label chip is red when the label is not in the current tax rates.
 - Price is not editable on a line.
 
@@ -1014,6 +1026,7 @@ Sections are found by index. No section is found by text replacement.
 | SDC server | Mode switch, V-SDC URL from the certificate, E-SDC UID, address, API URL and environment, configure action. For E-SDC it also shows make, model, software version, serial number, and the audit and storage warnings from the last status |
 | Cashiers | Active cashier block, list with search by name or code, add, edit, delete. Code is at most 50 characters, the protocol limit for `cashier`. The first cashier becomes active. The active cashier cannot be deleted. Name and code are both required on add and edit. Code is unique |
 | Language | English, French, Serbian (Latin), Serbian (BA). Applies at once without a restart |
+| Theme | System, Light, Dark. Applies at once |
 | Protocol version | v3 or v4 |
 | About | Logo, app name, country, version, build date, link to www.dti.rs |
 
@@ -1024,7 +1037,8 @@ Each item fixes a defect in the Android app. Everything not listed keeps its beh
 | Area | Android 4.0.0 | Rewrite |
 |---|---|---|
 | Payment amount | Unrounded sum of price times quantity | Sum of rounded line totals |
-| Rounding | `BigDecimal(double)` | Exact decimal, half up |
+| Rounding | `BigDecimal(double)` | Exact integer arithmetic, half up |
+| Line removal | Confirmation dialog | Immediate, with Undo |
 | Required reference | Depends on which control the user touched | Derived from draft fields |
 | Repeat barcode scan | Adds a duplicate line | Adds 1 to the quantity |
 | Wire format | See section 7.9 | See section 7.9 |
@@ -1050,114 +1064,177 @@ Each item fixes a defect in the Android app. Everything not listed keeps its beh
 
 ## 9. Design system
 
-The look stays the same. Colours, sizes and spacings are taken from the Android resources. Widgets are rebuilt as a hierarchy.
+The look stays close to the Android app. The app is built from the Material 3 widgets that ship with Flutter, styled through the theme. A custom widget is written only where Material has no equivalent.
+
+Three rules set the direction.
+
+1. Material first. A screen uses a Material widget as it is. The Android look comes from `ThemeData` and the component themes, not from wrapper widgets.
+2. Few custom widgets. Section 9.4 is the complete list. Adding one needs a reason that names the Material widget that was tried.
+3. Themed from the first commit. Light and dark themes, a theme mode setting and flavour brand colours exist in phase 1. No widget holds a colour, a text style or a radius of its own.
+
+Where a Material widget looks a little different from the Android view it replaces, the Material widget wins. Section 9.3 names each such case.
 
 ### 9.1 Tokens
 
-**Colours**
+The values come from the Android resources. They are the input to the theme in section 9.2. Widgets read the theme, not these tables.
 
-| Token | Hex | Android name | Use |
+**Colours, light theme**
+
+| Android colour | Hex | Theme slot | Use |
 |---|---|---|---|
-| `primary` | `#3F51B5` | `primary` | App bars, dashboard header, PIN text |
-| `primaryDark` | `#303F9F` | `primaryDark` | Icon tint on tiles and cards, strokes |
-| `primaryLight` | `#C5CAE9` | `primaryLight` | Dividers inside cards |
-| `accent` | `#FFC107` | `accent` | Favourite star, checked icon, save button |
-| `amount` | `#FF5722` | `colorRed` | Money amounts, delete icon |
-| `invalidLabel` | `#FF867C` | `colorRedis` | Chip for an unknown tax label |
-| `disabled` | `#BDBDBD` | `disabled`, `colorDisabled` | Disabled text and icons, dashed border |
-| `divider` | `#EEEEEE` | `color_view_line` | List dividers, bottom bar background |
-| `sectionHeader` | `#EEEEED` | literal | Section header strip |
-| `surfaceMuted` | `#EAE9E9` | `colorChecked` | E-SDC form background |
-| `splashBackground` | `#DDDDDD` | `colorGray` | Startup background |
-| `pinBorder`, `pinBorderFocused`, `pinBorderSelected` | `#C5CAE9`, `#3F51B5`, `#E91E63` | `line_*` | PIN boxes |
-| `disabledOverlay` | `#90EEEEEE` | literal | Disabled hub card |
-| `onPrimary` | `#FFFFFF` | `colorWhite` | Text and icons on primary |
+| `primary` | `#3F51B5` | `ColorScheme.primary` | App bars, dashboard header, filled buttons, focused field |
+| `colorWhite` | `#FFFFFF` | `onPrimary`, `surface` | Text and icons on primary, page background |
+| `primaryDark` | `#303F9F` | `ColorScheme.secondary` | Icon tint on tiles and cards |
+| `primaryLight` | `#C5CAE9` | `primaryContainer`, `outlineVariant` | Dividers inside cards, PIN box border |
+| `accent` | `#FFC107` | `ColorScheme.tertiary` | Favourite star, checked icon |
+| `colorRedis` | `#FF867C` | `errorContainer` | Chip for an unknown tax label |
+| `disabled`, `colorDisabled` | `#BDBDBD` | Derived by Material from `onSurface` | Disabled text and icons |
+| `color_view_line` | `#EEEEEE` | `DividerThemeData.color`, `surfaceContainer` | List dividers, bottom bar |
+| literal | `#EEEEED` | `surfaceContainerHigh` | Section header strip |
+| `colorChecked` | `#EAE9E9` | `surfaceContainerHighest` | E-SDC form background |
+| `colorGray` | `#DDDDDD` | `surfaceDim` | Startup background |
+| `colorRed` | `#FF5722` | `AppColors.amount` | Money amounts |
 
-The Ping button uses `primary`. The one-off `#137DEE` is dropped.
+`AppColors` is the only colour extension. Its values are `amount`, `receiptPaper`, `receiptInk`, `success` and `warning`. `success` is `#1B6B3A` in light and `#7FD79E` in dark. `warning` is `#8A5300` in light and `#FFB95C` in dark. These two pairs are the MPOS values. Warnings such as "audit required" use them. Every other colour is a `ColorScheme` role. The delete icon uses `ColorScheme.error`. The one-off Android colours `#137DEE` and `#E91E63` are dropped.
 
-**Spacing**: 4, 5, 8, 10, 12, 16, 18, 24, 30 logical pixels, named `xxs` to `xxl`. Screen padding 18. Card content padding 12. Card margin 5.
+**Colours, dark theme**
 
-**Radii**: 15 for tiles and hub cards, 10 for list cards and buttons, 5 for draft and picker cards, 4 for PIN boxes and the dashed border, 2 for the sheet handle.
+- The scheme is `ColorScheme.fromSeed(seedColor: #3F51B5, brightness: Brightness.dark)`, with `tertiary` set to `#FFD54F`.
+- `AppColors.amount` is `#FF8A65`.
+- `receiptPaper` is `#FFFFFF` and `receiptInk` is `#000000` in both themes. A receipt always shows as it prints.
+- Text on every surface meets a contrast ratio of 4.5 to 1. A test checks the pairs that the app uses.
 
-**Sizes**: dashboard tile 160 by 160 with margin 12, tile icon 70, hub card height 80, hub icon 50, action icon 24, favourite card 255 by 125, picker and cashier card height 120, QR 300, collapsing bar height 150, bottom bar scroll inset 60.
+**Spacing**: `AppSpacing` has 4, 8, 12, 16, 24 and 32. The Android values 5, 10, 18 and 30 move to the nearest step. Screen padding is 16. Card content padding is 12.
 
-**Elevation**: app bars 0, section header 1, bottom bar 5, cards at the Material default.
+**Shapes**: `AppShapes` has three radii. Large 16 for tiles and hub cards, medium 12 for list cards, dialogs and buttons, small 4 for PIN boxes and chips. The Android values were 15, 10, 5 and 4.
 
-**Typography**: Roboto for the UI and ConsolaMono for receipts.
+**Sizes**: dashboard tile 160 by 160, tile icon 70, hub card height 80, hub icon 48, favourite card 255 by 125, QR 300.
 
-| Style | Size | Weight | Use |
-|---|---|---|---|
-| `caption` | 12 | Regular | Header captions |
-| `label` | 14 | Regular | Field labels, section headers in capitals |
-| `body` | 16 | Regular | Inputs, values |
-| `value` | 18 | Regular | Header values, list values, option rows |
-| `toolbarTitle` | 18 | Bold | App bar title |
-| `cardTitle` | 22 | Regular | Card titles |
-| `tileLabel` | 24 | Regular, capitals | Tile and hub card labels |
-| `emptyTitle` | 34 | Regular | "No results" |
-| `receipt` | 13 | Regular, ConsolaMono | Receipt preview |
+**Typography**: Roboto through the Material `TextTheme`. ConsolaMono for receipts.
+
+| `TextTheme` role | Size | Android use |
+|---|---|---|
+| `bodySmall` | 12 | Header captions |
+| `bodyMedium` | 14 | Field labels |
+| `bodyLarge` | 16 | Inputs, values |
+| `labelLarge` | 14, medium weight | Buttons, section headers in capitals |
+| `titleMedium` | 18 | Header values, list values, menu rows |
+| `titleLarge` | 22 | Card titles |
+| `headlineSmall` | 24 | Tile and hub card labels |
+| `displaySmall` | 34 | "No results" |
+| `AppBarTheme.titleTextStyle` | 18, bold | App bar title |
+| `AppTextStyles.receipt` | 13, ConsolaMono | Receipt preview |
+| `AppTextStyles.amount`, `amountLarge` | 16 and 28, tabular figures | Money amounts, so digits line up |
+
+Only `titleMedium`, `displaySmall` and the app bar title differ from the Material 3 defaults.
 
 ### 9.2 Theme
 
-- Material 3 with a fixed `ColorScheme` built from the tokens, not from a seed. Component themes set shapes, elevations and paddings to the values above. Material 2 is on a removal path in Flutter, so the theme does not use it.
-- `AppColors`, `AppSpacing` and `AppRadii` are `ThemeExtension` classes. Widgets read tokens from the theme. A hex literal or a bare number in a feature widget fails review.
-- Text fields are filled, as on Android. The catalog picker search field is outlined.
-- Light theme only.
-- Icons: the 64 Android vectors are exported to SVG once and shipped as an icon font or SVG assets. Template leftovers and unused icons are dropped.
+Theming is in place before the first screen is written.
 
-### 9.3 Widget hierarchy
+**Structure**
 
-Four levels. A level uses only the levels below it.
+- `core/design_system/theme/app_theme.dart` has one function, `buildTheme(Brightness brightness, BrandColors brand)`. It returns the `ThemeData` for light and for dark. Nothing else creates a `ThemeData`.
+- `useMaterial3` is true. Material 2 is on a removal path in Flutter.
+- `BrandColors` holds the seed and the fixed light roles of one flavour: primary, secondary, tertiary. The `taxcore` and `purs` flavours each provide one. A new brand is a new `BrandColors` value and no widget change.
+- Theme extensions: `AppColors`, `AppSpacing`, `AppShapes`, `AppTextStyles`. Each implements `copyWith` and `lerp`. A `BuildContext` extension gives short access, for example `context.colors.amount` and `context.spacing.md`.
+- `MaterialApp.router` gets `theme`, `darkTheme` and `themeMode`.
 
-**Atoms** have no state and no feature knowledge.
+**Component themes.** The Android look is set here, once.
 
-`AppIcon`, `AppText`, `PrimaryButton`, `TextActionButton`, `OutlinedActionButton`, `IconActionButton`, `AppTextField`, `PinBox`, `TaxLabelChip`, `AppDivider`, `AppCard`, `LoadingIndicator`, `DragHandle`, `DashedBox`.
-
-**Molecules** combine atoms into one control.
-
-| Molecule | Replaces |
+| Component theme | Setting |
 |---|---|
-| `LabeledSelectField` | The label above a dropdown button, used 7 times on the draft |
-| `DateSelectField`, `DateTimeSelectField` | Date and reference time pseudo fields |
-| `CountedTextField` | Inputs with a counter and an error |
-| `DecimalField` | Price and quantity inputs with a whole value formatter |
-| `PinCodeField(length, obscure, charset)` | Three PinView layouts |
-| `Ipv4Field` | Four octet boxes with auto advance |
-| `SectionHeader` | The grey capitals strip |
-| `CaptionValue` | Caption over value on the dashboard header |
-| `OptionRow` | Icon and label row in option sheets |
-| `TaxCheckRow` | Chip, name and rate, checkbox |
-| `CardActionBar` | Divider and equal width icon buttons under a card |
-| `EmptyState` | Dashed box with grey text |
-| `NoResults` | Title, message, try again button |
-| `SearchField` | Outlined search with a clear action |
+| `AppBarTheme` | Background `primary`, foreground `onPrimary`, elevation 0, scrolled under elevation 0, title 18 bold |
+| `CardThemeData` | Medium shape, margin 4, Material default elevation |
+| `FilledButtonThemeData`, `OutlinedButtonThemeData`, `TextButtonThemeData` | Medium shape, minimum height 48 |
+| `ScrollbarThemeData` | Thumb always visible on desktop |
+| `PageTransitionsTheme` | Platform default on Android and iOS, fade on desktop |
+| `InputDecorationTheme` | Filled, as on Android. Underline border. Error and counter styles from the text theme |
+| `ChipThemeData` | Small shape, `bodyMedium` label |
+| `DividerThemeData` | Thickness 1, colour from the table in section 9.1 |
+| `DialogThemeData` | Medium shape, maximum width 560 |
+| `BottomSheetThemeData` | Drag handle shown, large top shape |
+| `ListTileThemeData` | Icon colour `secondary`, `titleMedium` title |
+| `FloatingActionButtonThemeData` | Default shape, `primary` background |
+| `SnackBarThemeData` | Floating behaviour |
+| `DropdownMenuThemeData`, `MenuThemeData` | Field decoration from `InputDecorationTheme` |
+| `CheckboxThemeData`, `SwitchThemeData`, `ProgressIndicatorThemeData` | Colours from the scheme |
+| `IconThemeData` | Size 24 |
+| `DatePickerThemeData`, `TimePickerThemeData` | Scheme colours, 24 hour time |
 
-**Organisms** are feature independent sections built from molecules.
+**Theme mode**
 
-| Organism | Use |
-|---|---|
-| `DashboardTile` | Dashboard |
-| `HubCard(icon, label, enabled, onTap)` | Catalog, invoices, settings and cashier hubs |
-| `ActionListCard` | Catalog, invoice and cashier cards |
-| `SelectableCard` | Favourite and picker cards with a checked state |
-| `OptionSheet<T>` | Invoice type, transaction type, payment type, category, document function |
-| `CredentialDialog` | PAC, PIN, certificate password with paste and auto submit |
-| `ConfirmDialog`, `MessageDialog`, `LoadingDialog`, `ProgressDialog`, `InputDialog` | All dialogs |
-| `TotalBar` | Draft bottom bar |
-| `ReceiptView` | Receipt text, QR, footer |
-| `AppToolbar`, `CollapsingHubBar` | App bars |
+- Settings has a Theme entry with System, Light and Dark. The default is System.
+- The choice is stored in `app_settings.theme_mode` and applied at once.
+- The Android app has a light theme only. Dark is new.
 
-**Feature widgets** live in a feature's `presentation` folder and bind organisms to data. Examples for the draft: `FavouritesStrip`, `DraftActionBar`, `DraftLineList`, `DraftLineCard`, `ReferenceSection`, `BuyerSection`, `InvoiceTypeSection`, `V4FieldsSection`, `DraftTotalBar`, `CatalogPickerSheet`, `QuantityDialog`.
+**Enforcement**
 
-### 9.4 Widget rules
+- A lint rule fails the build when a file outside `core/design_system/theme` contains `Color(`, `Colors.`, a `TextStyle(` with a size or colour, or a `BorderRadius` literal.
+- Spacing comes from `AppSpacing`. A bare number is allowed only for a size listed in section 9.1.
+- Golden tests render every screen in light and in dark.
+
+**Icons.** The app uses the Material icon set in `Icons`. The Android vectors are Material Design icons, so each has a match. No icon assets are exported. The flavour logos and the country logos stay as images.
+
+### 9.3 Material widget for each element
+
+| Android element | Material widget | Design note |
+|---|---|---|
+| Toolbar | `AppBar` | Same |
+| Tall collapsing bar on hubs | `SliverAppBar.large` | Title sits at the start, not centred |
+| Dashboard tile | `Card` with `InkWell`, an `Icon` and a `Text` | Same |
+| Hub card | `Card` with a `ListTile` | Same |
+| Catalog, invoice and cashier cards | `Card` with a `Column` and a row of `IconButton` | The dividers between the action buttons are dropped |
+| Favourite and picker cards | `Card` with `InkWell` and a check `Icon` when selected | Same |
+| Buttons | `FilledButton`, `OutlinedButton`, `TextButton`, `IconButton` | Filled button text is `onPrimary`. Android showed black text on some |
+| Text input with counter and error | `TextFormField` with `maxLength` and a validator | Same |
+| Price and quantity input | `TextFormField` with a numeric keyboard and one `TextInputFormatter` | Same |
+| Type pickers: invoice type, transaction type, payment type, category, document function | `DropdownMenu` with `DropdownMenuEntry`, payment entries with a leading icon | Android opened a bottom sheet. A menu works the same on phone and desktop |
+| Date and reference time fields | Read only `TextFormField` that opens `showDatePicker` and `showTimePicker` | Same |
+| Catalog picker | `showModalBottomSheet` with a `TextField` and a `ListView` | Same |
+| Search in lists | `TextField` with a search prefix icon and a clear suffix icon. `SearchBar` in the app bar on list screens | Same |
+| Tax label chip | `Chip` | An unknown label uses `errorContainer` |
+| Tax check row | `CheckboxListTile` with a `Chip` as the secondary widget | Same |
+| Settings rows and the mode switch | `ListTile`, `SwitchListTile` | Same |
+| Section header strip | `ListTile` with `dense` and `tileColor` set, or a `Padding` with a `Text` | Same |
+| Dividers | `Divider` | Same |
+| Confirm, message and input dialogs | `AlertDialog` through `showDialog` | Same |
+| Single choice dialogs: language, protocol version, certificate, theme | `SimpleDialog` with `RadioListTile` | Same |
+| Loading and progress dialogs | `AlertDialog` with `CircularProgressIndicator` or `LinearProgressIndicator` | Same |
+| Toasts | `SnackBar` | Android used toasts. A snackbar is the Material equivalent |
+| Filter button | `FloatingActionButton` | Same |
+| Sort choice in the invoice list | `PopupMenuButton` in the app bar | Android used a spinner in the toolbar |
+| Empty state and no results | `Column` with an `Icon`, `Text` and a `FilledButton` | The dashed border is dropped |
+| Draft total bar | `BottomAppBar` with a `Text` and a `FilledButton` | Same |
+| Lists | `ListView.builder`, `GridView` on wide windows | Same |
+| Right click menu on desktop | `MenuAnchor` | New |
+
+### 9.4 Custom widgets
+
+This is the complete list. Each one composes Material widgets and reads the theme.
+
+| Widget | Why Material is not enough | Built from |
+|---|---|---|
+| `PinCodeField(length, obscure, digitsOnly)` | Material has no boxed code input. Used for PAC, PIN and the certificate password | One transparent `TextField` over a row of boxes, the MPOS approach. Paste, backspace and screen readers work as in a normal field |
+| `Ipv4Field` | Material has no IP address input | Four `TextField` with auto advance |
+| `ReceiptView` | Fixed paper colours and a monospace layout | `SelectableText`, `Image.memory` |
+| `LabeledValue` | Caption over value, used on the dashboard header and in list cards | `Column` with two `Text` |
+| `ActionCard` | The card with a body and an action row repeats in three lists | `Card`, `IconButton` |
+| `HubCard` | The same card repeats on four hubs | `Card`, `ListTile` |
+| `AppDialogs` | One place for confirm, message, loading and progress calls, so texts and buttons are consistent. `showAdaptiveModal` shows a bottom sheet on compact windows and a dialog at most 560 wide on larger ones | Functions over `showDialog` and `showModalBottomSheet` |
+
+Feature widgets live in a feature's `presentation` folder and bind Material and the widgets above to data. Examples for the draft: `FavouritesStrip`, `DraftActionBar`, `DraftLineList`, `DraftLineCard`, `ReferenceSection`, `BuyerSection`, `InvoiceTypeSection`, `V4FieldsSection`, `DraftTotalBar`, `CatalogPickerSheet`, `QuantityDialog`. A feature widget is a composition for one screen, not a new control.
+
+**Widget rules**
 
 - A screen widget composes sections and holds no logic. `DraftScreen` lists the feature widgets above and nothing else.
 - A widget that reads data watches its own provider. A widget that changes data calls its own controller. A widget that only displays takes values through its constructor.
 - No private `_buildX` methods. A part of a build method that deserves a name becomes a widget class.
 - A `build` method over about 50 lines is split.
-- Atoms and molecules take values and callbacks. They never import a feature.
-- Every atom, molecule and organism has a widget test, and the organisms have golden tests in English at phone and desktop sizes.
-- A widget catalog page, available in debug builds, shows every atom, molecule and organism in its states.
+- No wrapper around a Material widget that only sets style. Style belongs in a component theme.
+- A shared widget takes values and callbacks. It never imports a feature.
+- Each widget in the table has a widget test and a golden test in light and dark, at phone and desktop sizes.
+- A widget catalog page, available in debug builds, shows the themed Material widgets and the custom widgets in their states, with a light and dark switch.
 
 ### 9.5 Responsive layout
 
@@ -1170,7 +1247,6 @@ Breakpoints by window width: compact below 600, medium 600 to 839, expanded 840 
 | Hubs | One column of cards | Two columns |
 | Catalog and invoice lists | One column | Grid of 2 or 3 columns |
 | Draft | One column, picker as a bottom sheet | Two panes. Left pane has the picker with search and favourites. Right pane has lines, form and total bar |
-| Option sheets | Bottom sheet | Popup menu anchored to the field |
 | Receipt | Full screen | Dialog 420 wide with the same toolbar |
 | Dialogs | Material dialog | Same, maximum width 560 |
 
@@ -1206,8 +1282,9 @@ Each adapter is an abstract class in `core/platform` with one implementation per
 ### 10.3 Desktop input
 
 - Every action is reachable by keyboard. Focus order follows the visual order.
-- Shortcuts: new invoice `Ctrl+N`, focus item search `Ctrl+F`, sign `Ctrl+Enter`, print `Ctrl+P`, close or back `Esc`. macOS uses `Cmd`.
-- A USB scanner types the code and sends Enter. On the draft screen, a burst of at least 8 digits that ends with Enter within 100 ms and arrives outside a text field is treated as a scan.
+- Shortcuts: new invoice `Ctrl+N`, print `Ctrl+P`, close or back `Esc`. macOS uses `Cmd`.
+- Draft shortcuts, as in MPOS: `/` focuses item search, `Ctrl+Enter` signs, `Delete` removes the selected line, `+` and `-` change its quantity by 1. In the item grid the arrow keys move and `Enter` adds.
+- A USB scanner types the code and sends Enter. On the draft screen, a run of at least 8 digits with less than 40 ms between keys, ended by Enter and typed outside a text field, is treated as a scan. The 40 ms rule is the MPOS rule.
 - Right click on an invoice card opens a menu with copy number, view, copy and refund.
 - Hover and focus states are visible on all tappable widgets.
 - One app window. A second launch focuses the first on Windows and Linux.
@@ -1299,9 +1376,9 @@ Imported invoices get `origin` `imported`. A duplicate invoice number is skipped
 | Unit, domain | Money, quantity, validators, tax excluded calculator, same sale check, receipt parser, request builder, error parser, failure classification. The four Android test files are ported first |
 | Unit, data | DAOs on an in memory database, schema migration tests, DTO JSON round trips against recorded SDC responses, file codecs with Android fixtures |
 | Use case | `SignInvoice` against a fake SDC for every row of the result table in section 7.8, `ConfigureSdc` for both modes |
-| Widget | Every design system widget, every screen with fake providers |
-| Golden | Organisms and key screens at 390 by 844 and 1280 by 800, receipt PDF |
-| Integration | Configure, create item, sign, print preview, copy, refund, export, import, against a mock SDC server on Android, Windows and macOS |
+| Widget | Every custom widget of section 9.4, every screen with fake providers |
+| Golden | Custom widgets and every screen at 390 by 844 and 1280 by 800, in light and dark. Receipt PDF |
+| Integration | Configure, create item, sign, print preview, copy, refund, export, import, against a mock SDC server on Android, Windows and macOS. Mobile flows run in Maestro and find widgets by `Semantics(identifier:)`, as in MPOS |
 | Manual | Signing against the TaxCore sandbox with V-SDC and with an E-SDC device, v3 and v4, on each platform before a release |
 
 The request builder has a contract test. For a set of drafts, the JSON body is validated against a JSON schema written from the request models in the protocol documentation, for v3 and v4. A second test compares the body with one recorded from Android 4.0.0 and allows only the differences in section 7.9.
@@ -1347,24 +1424,25 @@ CI on GitHub Actions: checks on every pull request, then a build matrix on `main
 
 | Id | Risk | Mitigation |
 |---|---|---|
-| R1 | Dart has no mature PKCS12 parser. `SecurityContext` can use a PKCS12 for TLS, but reading the leaf certificate and its extensions needs a parser. Older TaxCore PKCS12 files use legacy encryption that BoringSSL may reject. Android 3.4.0 added a MAC fallback for this | Phase 0 spike with real sandbox certificates on all five platforms. Fallback 1: a small Dart PKCS12 reader on `pointycastle` and `asn1lib`. Fallback 2: a native helper per platform |
+| R1 | PKCS12 parsing and mutual TLS are solved in MPOS, but only tested against fixtures and a mock. `pkcs12_parser` is a young package at version 1.0.0 | Phase 0 runs the ported parser and transport against the sandbox V-SDC on all five platforms. The package is vendored into the repository if it stops being maintained |
+| R8 | MPOS has never signed against a real SDC. Its specs mark fiscalization, certificate onboarding and the URL from the certificate as verified against the mock only | Nothing ported from MPOS counts as verified until phase 0 passes on the sandbox |
 | R2 | V-SDC traffic can be intercepted, because the server certificate is not validated, decision D4 | Acceptance is isolated in `SdcTransport`. Phase 0 records which environments could be validated |
 | R3 | An SDC accepts the Android request form and rejects the documented form, for example the enum names or the missing `hash`. E-SDC devices come from several vendors | Phase 0 signs with the documented form on the sandbox V-SDC and on each E-SDC model in use. A row in section 7.9 that fails goes back to the Android form |
 | R4 | Users move to the new app without exporting, and their invoices stay in the Android app | Transfer page on first launch, notice in a final Android release, Android app stays installable |
 | R5 | Desktop printing to 58 mm receipt printers differs by driver | Test with two common printer models on Windows in phase 5. The roll page format and margins are settings if needed |
 | R6 | Linux has no secret service on minimal installs | Detect at startup and show an install hint |
-| R7 | ConsolaMono licence for redistribution on new platforms | Check the licence in phase 0. Replace with a metric compatible open font if needed |
+| R7 | ConsolaMono licence for redistribution on new platforms | Check the licence in phase 0. The fallback is RobotoMono, which MPOS ships. It is wider, so the PDF font size drops until 40 characters fit the line |
 
 ## 16. Decisions
 
-D1 to D4 were confirmed on 2026-12-05. D6 and D7 were settled by the protocol documentation. The others have a recommended default, used in this document.
+D1 to D4 were confirmed on 2026-12-05. D6 and D7 were settled by the protocol documentation. D13 was confirmed on 2026-12-06. The others have a recommended default, used in this document.
 
 | Id | Decision | Recommended |
 |---|---|---|
-| D1 | Application id on Android | Confirmed. New application id, set in phase 0. Data moves by file export and import, section 12 |
-| D2 | Repository | Confirmed. New repository |
+| D1 | Application id on Android | Confirmed. New application id, set in phase 0. MPOS uses `online.taxcore.mpos`, which is a candidate. Data moves by file export and import, section 12 |
+| D2 | Repository | Confirmed twice. New repository. Solved parts are ported from MPOS and rewritten to fit this structure, section 19 |
 | D3 | Error reporting | Confirmed. Sentry on all five platforms |
-| D4 | V-SDC server trust | Confirmed. Accept any server certificate and host name, as Android does |
+| D4 | V-SDC server trust | Confirmed twice. Accept any server certificate and host name, as Android does. The MPOS switch is not taken |
 | D5 | `invoiceNumber` request field | Accreditation id, slash, app version, as the POS number article defines. The accreditation id per flavour is needed from DTI |
 | D6 | `referentDocumentDT` format | Settled. ISO 8601 local date and time |
 | D7 | E-SDC PIN call | Settled. Once, then when the E-SDC asks for it |
@@ -1372,6 +1450,10 @@ D1 to D4 were confirmed on 2026-12-05. D6 and D7 were settled by the protocol do
 | D9 | iOS release | Build and test from phase 1. Store release with the Android release |
 | D10 | `Advance` invoice type | Not in the first release. The Android app does not have it, and its reference rules differ by jurisdiction |
 | D11 | Additional fields specification from TaxCore.API | Not in the first release. The v4 block uses the well known keys |
+| D12 | Code generation | Hand written Riverpod providers and DTOs, `drift_dev` only, as MPOS. Ported code and tests then need no rewrite of their provider and model style |
+| D13 | Navigation | Confirmed. Android dashboard and hubs. The MPOS tab shell is not taken |
+| D14 | MPOS extras: stats tab, developer mode, web build | Not in the first release. `Advance` stays under D10 |
+| D15 | Shared packages for both apps, section 19.6 | Build the four packages as local packages in this repository. MPOS adopts them when its team chooses to. No work in MPOS is planned here |
 
 ## 17. Delivery phases
 
@@ -1380,16 +1462,17 @@ Each phase ends with the checks in section 13.2 passing and its acceptance list 
 ### Phase 0, foundations and spikes
 
 - [ ] Project created with flavours, lints, CI checks on all five platforms.
-- [ ] Spike R1: open a sandbox PKCS12, read extensions, complete a mutual TLS `status` call on five platforms.
+- [ ] Port the MPOS certificate parser, its fixtures and the mutual TLS adapter. Complete a `status` call on the sandbox V-SDC with a real certificate on five platforms.
 - [ ] Spike R3: sign a v3 and a v4 invoice from a Dart script in the documented form, on the sandbox V-SDC and on an E-SDC device. Check every row of section 7.9, and both PIN body forms.
 - [ ] Record SDC responses as test fixtures.
 - [ ] New application id and bundle ids chosen.
 - [ ] Accreditation id per flavour obtained.
-- [ ] Decisions D5 and D8 to D11 confirmed.
+- [ ] Decisions D5, D8 to D12, D14 and D15 confirmed.
 
 ### Phase 1, core
 
-- [ ] Design tokens, theme, atoms, molecules, organisms, widget catalog page, golden tests.
+- [ ] `buildTheme` for light and dark with brand colours per flavour, theme extensions, component themes, theme mode setting, lint rule for literals.
+- [ ] The custom widgets of section 9.4, widget catalog page, golden tests in light and dark.
 - [ ] Drift schema version 1 with DAO tests.
 - [ ] Domain value types and rules with the ported tests.
 - [ ] ARB files generated for four locales.
@@ -1439,6 +1522,135 @@ Each phase ends with the checks in section 13.2 passing and its acceptance list 
 - A request built by the Flutter app validates against the documented request model for v3 and v4, and differs from the Android 4.0.0 request only as section 7.9 lists.
 - V-SDC and E-SDC signing pass on the sandbox for Normal, Proforma, Copy and Training, Sale and Refund, in v3 and v4.
 - No file under `presentation` imports Drift or Dio. No file under `domain` imports Flutter. CI enforces both.
-- No screen widget exceeds 150 lines. No widget file in a feature contains a colour literal.
+- No screen widget exceeds 150 lines. No file outside the theme folder contains a colour, text style or radius literal. CI enforces it.
+- Every screen renders in light and dark, and the theme mode setting switches at once.
+- The app has no shared custom widget beyond the list in section 9.4.
 - All checks in section 13.2 pass. The tests in section 13.1 exist and pass.
 - The performance targets in section 13.3 are met on the reference devices.
+
+## 19. Porting from MPOS
+
+MPOS is a second TaxCore POS app in Flutter, at `Clients/dti/mobile_pos_multiplatform`. It has about 33,000 lines of Dart, 128 test files and 13 Maestro flows. It uses Riverpod 3, go_router, Drift and Dio, the same stack as this spec. MPOS and the app in this spec are two products and both stay. Their navigation, design and scope differ.
+
+The new app is a new repository, decision D2. A solved part of MPOS is ported: read, moved to the layer where this spec puts it, renamed to this spec's terms, changed where the two differ, and covered by its ported tests. A file is never copied as it is.
+
+### 19.1 State of MPOS
+
+| Area | State |
+|---|---|
+| Value types, Drift setup, converters | Built and tested |
+| SDC models, error mapping, status codes | Built and tested against hand written fixtures |
+| PKCS12 parsing, certificate extensions, mutual TLS | Built and tested against fixture files |
+| Protocol v4 request | Built. Tax excluded formula differs from Android |
+| Signing | Built against a mock. No lost response recovery |
+| Real SDC | Never tested. Its own specs say "verified only against the mock" |
+| Schema migrations | None. Schema version 1, edited in place |
+| Layers | Domain imports data, Dio and Flutter. Widgets call repositories. No lint enforcement |
+
+### 19.2 Ported
+
+| MPOS code | Lands in this app | Change on the way |
+|---|---|---|
+| `common/domain/money.dart`, `quantity.dart`, `precise_money.dart`, `scaled_decimal.dart` and tests | `packages/taxcore_money` | `Quantity` gets the 0.001 minimum. Add `RequestId` and `ReferenceNumber` types |
+| `common/data/database`: connection, converters, `PRAGMA foreign_keys`, text date storage | `core/database` | Tables are the ones in section 6, not the MPOS tables. File in application support. Migration tests from version 1. No web connection |
+| `sdc/data/certificate_parser.dart`, fixtures, legacy test | `packages/taxcore_certificate` | Runs on a background isolate. Returns `Result`, does not throw |
+| `sdc/data/certificate_download_service.dart` | Zip reading in `packages/taxcore_certificate`, download in `features/configuration/data` | Unzip on a background isolate. The unencrypted PEM key from the zip is not kept |
+| `sdc/data/mtls_adapter_io.dart` | `packages/taxcore_sdc`: `SdcTransport` | Server validation is a parameter. This app passes off, decision D4. No web stub |
+| `sdc/data/sdc_dio_client.dart`, `esdc_client.dart`, `vsdc_client.dart` | `packages/taxcore_sdc`: `SdcApi`, `SdcTransport`. `core/sdc`: `SdcRepository` | One API class and one transport per mode. Add Get Last Signed Invoice. Set `Accept-Language`. Empty 2xx is a null response. Error keys match without case |
+| `sdc/domain/models`: request, result, status, environment, error, PIN result | `packages/taxcore_sdc` DTOs | No `hash` by default. `dateAndTimeOfIssue` keeps milliseconds. POS number with accreditation id. Amounts stay decimal strings, not doubles |
+| `GscCode` with severity, permanent flag and obsolete code mapping | `packages/taxcore_sdc` | Mapped to `AppFailure` in `core/sdc`. Messages stay in the presentation layer |
+| Gateway HTML error page detection | `packages/taxcore_sdc` error parsing | Maps to `HttpError` with the page title |
+| `invoice/domain/invoice_request_builder.dart` and v3, v4 tests | Body builder in `packages/taxcore_sdc`. Mapping from `Draft` in `features/invoicing/domain` | Pure functions. No provider and no clock inside, both passed in |
+| `invoice/domain/net_amount_calculator.dart` | `features/invoicing/domain` | Formula replaced by section 5.4. Tests rewritten to the Android values |
+| `invoice/domain/invoice_config.dart` v4 rules, `sell_blockers.dart` | `DraftValidator` | One validator. Adds the missing rules of section 5.4. Returns typed errors |
+| `invoice/domain/sell_prefill.dart` | `Draft.copyOf`, `Draft.refundOf` | Reference time taken from the stored `sdc_time` text, so the SDC offset is kept |
+| `invoice/domain/fiscalization_service.dart` | `features/invoicing/application`: `SignInvoice` | Rewritten as the state machine of section 7.8 with the pending row and lookup. App scoped, not tied to a screen |
+| `sdc/domain/sdc_configuration_service.dart`, `tax_label_sync.dart` | `features/configuration/application`: `ConfigureSdc` | One transaction. Secrets stored after success. Warnings shown. Keeps group id, valid from and order |
+| `receipt/domain/receipt_text.dart` | `packages/taxcore_receipt`: `ReceiptDocument.parse` | Same algorithm |
+| `receipt/domain/receipt_pdf_builder.dart`, print and share services | PDF builder in `packages/taxcore_receipt`. Print and share in `core/platform` | Roll page format, paper size setting, golden test. Moved out of the domain layer |
+| `catalog/domain/catalog_csv.dart`, `catalog_json.dart` | `features/catalog/data` as the Android format readers | Detection by content. New versioned formats added beside them. No hard coded `RSD` |
+| `journal/data/journal_android_export.dart` | `features/invoices/data` as the Android format reader | Reads unit and item code. Stream reader. Sets `origin` |
+| `catalog/domain/item_rules.dart` | `features/catalog/domain` | Case insensitive name check, integer digit limit |
+| `developer/data/sdc_traffic_interceptor.dart` redaction rules | `packages/taxcore_sdc` log interceptor | Redaction of `PAC`, PIN body and cookies kept. No traffic screen |
+| `common/widgets/pin_code_field.dart`, `settings/presentation/ip_octet_fields.dart`, `receipt_view.dart`, `key_value_row.dart` | The custom widgets of section 9.4 | Read the theme only. Receipt paper stays white in dark mode |
+| `constants/app_theme.dart` structure: one builder for light and dark, component themes in one file | `core/design_system/theme` | Brand colours in place of one seed. Android look: primary app bar, filled fields. Four extensions |
+| `common/widgets/adaptive_dialog.dart`, `responsive_layout.dart`, `two_pane_layout.dart` | `AppDialogs.showAdaptiveModal`, `core/design_system/layout` | Breakpoint 840, not 900 |
+| Draft interactions: blocker line, undo on remove, quantity chips, create item on a barcode miss, keyboard shortcuts, barcode wedge | `features/invoicing/presentation` | Fitted to the Android draft layout, section 8.4 |
+| Test helpers: `pump_app`, `fake_http_adapter`, `scripted_sdc_client`, `createTestDatabase`, Maestro flows | `test/helpers`, `maestro/` | Golden tests and dark theme runs added |
+| ARB files, 439 keys in four locales | `core/l10n` | Checked against the Android strings. Keys for dropped features removed |
+
+### 19.3 Not ported
+
+| MPOS behaviour | Reason |
+|---|---|
+| Five tab shell opening on Sell | Decision D13. The app keeps the Android dashboard and hubs |
+| Stats tab, developer mode screens, web build, mock SDC mode in the app | Decision D14. A mock SDC stays as a test double only |
+| Advance chains | Decision D10. The MPOS model in `journal/domain/advance_chain.dart` is the starting point if that changes |
+| System trust store with a trust switch | Decision D4 |
+| MD5 `hash` in the request | Not in the protocol, section 7.3 |
+| PIN verified before every sign and kept 15 minutes in secure storage | The E-SDC remembers the PIN, section 5.4 |
+| PAC kept in secure storage with a 15 minute window | Session PAC in memory. One stored PAC for the startup refresh, section 6.5 |
+| PKCS12 file in secure storage as Base64 | Blob in the `certificates` table, password in secure storage. Large values in a keychain are slow and limited on some platforms |
+| Key and value `settings` table with the server configuration as one JSON value | Typed `sdc_configuration` and `app_settings` rows |
+| Tax labels, tax items and additional fields as JSON columns with doubles | Tables and decimal strings, section 6 |
+| Integer ids that restart at 1 on import | UUID keys for catalog items and cashiers, so stored invoices keep their links |
+| Filtering and sorting the whole invoice list in Dart | SQL queries with indexes and paging |
+| Signing blocked without an active cashier | Cashier is optional, as on Android and in the protocol |
+| Item kind, product or service | Not sent to the SDC and not in the Android app |
+| 35 shared widgets, among them wrappers such as `AppTextField`, `AppCard`, `RaisedCard`, `AppScrollbar` | Section 9.4 allows seven. Style goes into component themes |
+| Material 2 `BottomNavigationBar`, container chips, hand drawn radio rows | Standard Material 3 widgets, section 9.3 |
+| Repository calls, `DateTime.now()` and clipboard calls in widgets | Section 4.1 |
+| Exceptions for expected failures, localised strings in notifier state | `Result` and `AppFailure`, section 4.5 |
+| Export and clear as a plain menu action without a read back check | Section 8.9 |
+
+### 19.4 Terms
+
+MPOS code and tests use other names. A porter renames as the code moves.
+
+| MPOS term | This spec |
+|---|---|
+| Journal, `journal_entries`, `journal_lines` | Invoice, `invoices`, `invoice_items` |
+| Invoice, cart, Sell | Draft |
+| Item | Catalog item |
+| Fiscalize, `FiscalizationService` | Sign, `SignInvoice` |
+| Tax label table, `tax_labels` | Tax rates, `tax_rates` |
+| Referent document | Reference number, reference time |
+| GSC code | Status and error code |
+| VSDC, ESDC | V-SDC, E-SDC |
+| Cashier external id | Cashier code |
+| `ServerConfig` | `SdcConfiguration` |
+| `CredentialCache` | `SessionCredentials` |
+
+### 19.5 MPOS documents
+
+- MPOS ADR 0001, the SDC is the fiscal authority, holds here too. The app computes line totals and the v4 tax excluded amounts and nothing else. It never builds receipt text or a QR code.
+- MPOS ADR 0003, Drift, holds. The table design is replaced by section 6.
+- MPOS ADR 0004, the v4 formula, is replaced by section 5.4.
+- `docs/reference/android-app-inventory.md` in MPOS describes Android 3.5.2. This spec is based on 4.0.0, which adds v4 and request id recovery.
+- `docs/reference/taxcore-protocol-verbatim-notes.md` in MPOS is a second copy of the protocol text, read in September 2026. It records that the v3 model then spelled the invoice type `ProForma`. The documentation read for this spec spells it `Proforma`. Both V-SDC clients send names in a different case and are accepted, so the SDC matches names without case. Phase 0 confirms it.
+
+### 19.6 Shared packages
+
+Both apps speak the same protocol, read the same certificates and print the same receipts. That code can live in packages that both apps use. This is helpful and not required. The new app is complete without MPOS ever adopting a package.
+
+The cost is kept low by one rule: the parts below are written as local packages in `packages/` of the new repository from the first day. They are pure Dart, with their own `pubspec.yaml` and tests. Sharing later is then a dependency line in MPOS, with no extraction work here.
+
+| Package | Contents | Depends on | Replaces in MPOS |
+|---|---|---|---|
+| `taxcore_money` | `Money`, `Quantity`, `PreciseMoney`, half up rounding, text parsing | Dart SDK | `common/domain/money.dart` and siblings |
+| `taxcore_sdc` | Protocol enums, request and response DTOs for v3 and v4, request body builder from plain values, error and status code parsing, `SdcApi`, transports with mutual TLS, redacting log interceptor | `taxcore_money`, `dio` | `features/sdc/data` clients and `features/sdc/domain/models` |
+| `taxcore_certificate` | PKCS12 and PEM parsing, subject and extension reading, zip handling for the download | `pkcs12_parser`, `pointycastle`, `archive` | `certificate_parser.dart`, the zip part of the download service |
+| `taxcore_receipt` | `ReceiptDocument.parse`, receipt PDF builder with paper sizes | `pdf` | `receipt_text.dart`, `receipt_pdf_builder.dart` |
+
+Rules for a shared package.
+
+- Pure Dart. No Flutter, Riverpod, Drift, localisation or secure storage. An app passes values in and gets values or a `Result` back.
+- No app decisions inside. The package offers both forms where the apps differ, and each app chooses. Examples: server certificate validation is a transport parameter, and the receipt font is a builder parameter.
+- The package follows the protocol documentation. A deviation that one app needs is an explicit option that is off by default, for example the MD5 `hash` that MPOS still sends.
+- It knows nothing about drafts, carts, journals or screens. The request builder takes a plain `InvoiceRequestInput`, and each app maps its own model to it.
+- Tests travel with the package: the MPOS certificate fixtures, the recorded sandbox responses from phase 0, and the request contract test.
+- Versioned with semantic versioning. MPOS would depend on a git tag.
+
+Not shared: the database, the signing use case, validation of a draft, configuration flows, design system, widgets, navigation and localisation. These carry the differences between the two products.
+
+Decision D15 records the choice.

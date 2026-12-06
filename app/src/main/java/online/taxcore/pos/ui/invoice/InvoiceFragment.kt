@@ -99,6 +99,7 @@ import online.taxcore.pos.extensions.visible
 import online.taxcore.pos.helpers.AlertDialogHelper
 import online.taxcore.pos.helpers.SdcErrorHelper
 import online.taxcore.pos.ui.catalog.ItemDetailActivity
+import online.taxcore.pos.utils.SdcDateTime
 import online.taxcore.pos.utils.TCUtil
 import online.taxcore.pos.utils.TaxExcludedCalculator
 import online.taxcore.pos.utils.longToast
@@ -261,6 +262,18 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
         super.onResume()
 
         updateUI()
+
+        // The protocol version may have changed in settings while this screen was in the back stack
+        if (isSignInProgress.not()) {
+            val currentProtocolVersion = prefService.loadProtocolVersion()
+            if (currentProtocolVersion != protocolVersion) {
+                protocolVersion = currentProtocolVersion
+                binding.invoiceCategoryLayout.visible = protocolVersion == ProtocolVersion.V4
+                binding.invoiceV4FieldsToggle.visible = protocolVersion == ProtocolVersion.V4
+                resetV4Fields()
+                validateInvoice()
+            }
+        }
 
         unshownReceipt?.let { (signedInvoice, fragmentType) ->
             unshownReceipt = null
@@ -917,8 +930,7 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
         val referentDocNo = binding.invoiceRefNumberInput.stringOrNull()
 
         val refDTText = binding.invoiceRefTimeButton.text.toString()
-        val refDT =
-            if (refDTText != getString(R.string.ref_dt)) refDTText else null
+        val refDT = refDTText.ifBlank { null }
 
         with(invoiceRequest) {
             invoiceNumber = BuildConfig.VERSION_NAME
@@ -1109,8 +1121,8 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
                             )
                         }
                     },
-                    getInvoice = { requestId ->
-                        vsdcService.getInvoice(protocolVersion.value, inputPac, requestId)
+                    getInvoice = { version, requestId ->
+                        vsdcService.getInvoice(version, inputPac, requestId)
                     }
                 )
             }
@@ -1135,8 +1147,8 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
                     )
                 }
             },
-            getInvoice = { requestId ->
-                esdcService.getInvoice(protocolVersion.value, requestId)
+            getInvoice = { version, requestId ->
+                esdcService.getInvoice(version, requestId)
             }
         )
     }
@@ -1149,7 +1161,7 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
     private fun signWithPendingCheck(
         loadingDialog: MaterialDialog,
         createInvoice: (requestId: String) -> Call<InvoiceResponse>,
-        getInvoice: (requestId: String) -> Call<InvoiceResponse>
+        getInvoice: (version: String, requestId: String) -> Call<InvoiceResponse>
     ) {
         if (_binding == null) {
             finishSigning(loadingDialog)
@@ -1164,13 +1176,27 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
             return
         }
 
+        // The pending request was sent to another SDC, which can not be asked from here.
+        // A request saved by an older build has no stored target and is looked up as before.
+        val pendingTarget = prefService.loadPendingSignTarget()
+        if (pendingTarget.isNotEmpty() && pendingTarget != currentSignTarget()) {
+            finishSigning(loadingDialog)
+            showSignOutcomeUnknownDialog()
+            return
+        }
+
+        // The SDC finds an invoice only through the protocol version it was signed with.
+        // A request saved by an older build has no stored version, so use the current one.
+        val pendingVersion =
+            prefService.loadPendingSignProtocolVersion().ifEmpty { protocolVersion.value }
+
         lookupSignedInvoice(
             loadingDialog,
+            pendingVersion,
             pendingRequestId,
             getInvoice,
             onFound = { signedInvoice ->
-                finishSigning(loadingDialog)
-                handleRecoveredInvoice(signedInvoice, journalData)
+                handleRecoveredInvoice(loadingDialog, signedInvoice, journalData)
             },
             onNotFound = {
                 prefService.clearPendingSignRequest()
@@ -1179,11 +1205,19 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
         )
     }
 
+    /** Identifies the SDC a sign request goes to: the E-SDC endpoint or the active V-SDC certificate */
+    private fun currentSignTarget(): String =
+        if (prefService.useVSDCServer()) {
+            "vsdc:${prefService.loadActiveCertName()}"
+        } else {
+            "esdc:${prefService.loadEsdcEndpoint()}"
+        }
+
     private fun sendSignRequest(
         loadingDialog: MaterialDialog,
         journalData: SignJournalData,
         createInvoice: (requestId: String) -> Call<InvoiceResponse>,
-        getInvoice: (requestId: String) -> Call<InvoiceResponse>
+        getInvoice: (version: String, requestId: String) -> Call<InvoiceResponse>
     ) {
         // The request body is built from the form
         if (_binding == null) {
@@ -1195,7 +1229,12 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
         val requestId = UUID.randomUUID().toString().replace("-", "")
         val call = createInvoice(requestId)
 
-        prefService.savePendingSignRequest(requestId, journalData.toJson())
+        prefService.savePendingSignRequest(
+            requestId,
+            journalData.toJson(),
+            protocolVersion.value,
+            currentSignTarget()
+        )
         call.enqueue(onSignInvoiceCallback(loadingDialog, requestId, journalData, getInvoice))
     }
 
@@ -1203,7 +1242,7 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
         dialog: MaterialDialog,
         requestId: String,
         journalData: SignJournalData,
-        getInvoice: (requestId: String) -> Call<InvoiceResponse>
+        getInvoice: (version: String, requestId: String) -> Call<InvoiceResponse>
     ): Callback<InvoiceResponse> {
         return object : Callback<InvoiceResponse> {
             override fun onFailure(call: Call<InvoiceResponse>, t: Throwable) {
@@ -1219,10 +1258,11 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
                         recordNonFatal("Sign outcome unknown: ${t.javaClass.simpleName}")
                         lookupSignedInvoice(
                             dialog,
+                            protocolVersion.value,
                             requestId,
                             getInvoice,
                             onFound = { onSentInvoiceFound(dialog, it, journalData) },
-                            onNotFound = { onInvoiceNotSigned(dialog) }
+                            onNotFound = { onSignNotFoundAfterUnknownOutcome(dialog) }
                         )
                     }
                 }
@@ -1235,16 +1275,16 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
                         recordNonFatal("Sign outcome unknown: HTTP ${res.code()} without body")
                         lookupSignedInvoice(
                             dialog,
+                            protocolVersion.value,
                             requestId,
                             getInvoice,
                             onFound = { onSentInvoiceFound(dialog, it, journalData) },
-                            onNotFound = { onInvoiceNotSigned(dialog) }
+                            onNotFound = { onSignNotFoundAfterUnknownOutcome(dialog) }
                         )
                         return
                     }
 
-                    finishSigning(dialog)
-                    handleSuccessfulInvoiceSign(invoiceResponse, journalData)
+                    handleSuccessfulInvoiceSign(dialog, invoiceResponse, journalData)
                     return
                 }
 
@@ -1253,10 +1293,11 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
                     recordNonFatal("Sign outcome unknown: HTTP ${res.code()}")
                     lookupSignedInvoice(
                         dialog,
+                        protocolVersion.value,
                         requestId,
                         getInvoice,
                         onFound = { onSentInvoiceFound(dialog, it, journalData) },
-                        onNotFound = { onInvoiceNotSigned(dialog) }
+                        onNotFound = { onSignNotFoundAfterUnknownOutcome(dialog) }
                     )
                     return
                 }
@@ -1270,17 +1311,18 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
     }
 
     /**
-     * Get Last Signed Invoice for [requestId]: calls [onFound] or [onNotFound];
+     * Get Last Signed Invoice for [requestId] through protocol [version]: calls [onFound] or [onNotFound];
      * when the lookup itself fails the request id stays pending and nothing new is sent.
      */
     private fun lookupSignedInvoice(
         dialog: MaterialDialog,
+        version: String,
         requestId: String,
-        getInvoice: (requestId: String) -> Call<InvoiceResponse>,
+        getInvoice: (version: String, requestId: String) -> Call<InvoiceResponse>,
         onFound: (signedInvoice: InvoiceResponse) -> Unit,
         onNotFound: () -> Unit
     ) {
-        getInvoice(requestId).enqueue(object : Callback<InvoiceResponse> {
+        getInvoice(version, requestId).enqueue(object : Callback<InvoiceResponse> {
             override fun onFailure(call: Call<InvoiceResponse>, t: Throwable) {
                 onSignLookupFailed(dialog, "Sign lookup failed: ${t.javaClass.simpleName}")
             }
@@ -1297,6 +1339,8 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
                     return
                 }
 
+                // The lookup returns sdcDateTime in UTC without an offset
+                signedInvoice.sdcDateTime = signedInvoice.sdcDateTime?.let { SdcDateTime.withLocalOffset(it) }
                 onFound(signedInvoice)
             }
         })
@@ -1308,8 +1352,7 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
         signedInvoice: InvoiceResponse,
         journalData: SignJournalData
     ) {
-        finishSigning(dialog)
-        handleSuccessfulInvoiceSign(signedInvoice, journalData)
+        handleSuccessfulInvoiceSign(dialog, signedInvoice, journalData)
     }
 
     /**
@@ -1317,11 +1360,15 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
      * request id, which may not be the sale on the form now: the form is reset only
      * when it is the same sale, otherwise it stays unsigned for the cashier to review.
      */
-    private fun handleRecoveredInvoice(signedInvoice: InvoiceResponse, currentData: SignJournalData) {
+    private fun handleRecoveredInvoice(
+        dialog: MaterialDialog,
+        signedInvoice: InvoiceResponse,
+        currentData: SignJournalData
+    ) {
         val pendingData = SignJournalData.fromJson(prefService.loadPendingSignJournalData())
 
         if (pendingData != null && pendingData.isSameSale(currentData)) {
-            handleSuccessfulInvoiceSign(signedInvoice, pendingData)
+            handleSuccessfulInvoiceSign(dialog, signedInvoice, pendingData)
             return
         }
 
@@ -1331,6 +1378,7 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
 
         // Never the current form: it is a different, unsigned sale
         val isJournalSaved = saveSignedInvoice(signedInvoice, pendingData ?: SignJournalData.EMPTY)
+        finishSigning(dialog)
 
         if (isAdded.not() || _binding == null) return
 
@@ -1351,12 +1399,12 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
         }
     }
 
-    private fun onInvoiceNotSigned(dialog: MaterialDialog) {
-        prefService.clearPendingSignRequest()
-        finishSigning(dialog)
-
-        if (isAdded.not()) return
-        AlertDialogHelper.showSimpleAlertDialog(activity, getString(R.string.error_sign_not_signed))
+    /**
+     * The SDC may still be processing the request, and some SDCs never find an invoice
+     * through the lookup. Keep the request id pending, the next Finish checks it again.
+     */
+    private fun onSignNotFoundAfterUnknownOutcome(dialog: MaterialDialog) {
+        onSignLookupFailed(dialog, "Sign lookup found no invoice right after an unknown outcome")
     }
 
     private fun onSignLookupFailed(dialog: MaterialDialog, reason: String) {
@@ -1423,10 +1471,15 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
         null
     }
 
-    private fun handleSuccessfulInvoiceSign(signedInvoice: InvoiceResponse, journalData: SignJournalData) {
+    private fun handleSuccessfulInvoiceSign(
+        dialog: MaterialDialog,
+        signedInvoice: InvoiceResponse,
+        journalData: SignJournalData
+    ) {
         // The invoice is signed: store it first and without the view,
         // the screen may be gone by the time the response arrives
         val isJournalSaved = saveSignedInvoice(signedInvoice, journalData)
+        finishSigning(dialog)
 
         if (isAdded.not() || _binding == null) {
             // The screen is gone; drop the signed items so the sale is not offered again
@@ -1513,7 +1566,9 @@ class InvoiceFragment : Fragment(), OnInvoiceOptionResult {
     }
 
     private fun finishSigning(dialog: MaterialDialog) {
-        if (dialog.isShowing) {
+        // The activity may have been recreated while the request was in flight,
+        // dismissing a dialog whose window is gone throws
+        if (dialog.isShowing && dialog.window?.decorView?.isAttachedToWindow == true) {
             dialog.dismiss()
         }
         setSignInProgress(false)

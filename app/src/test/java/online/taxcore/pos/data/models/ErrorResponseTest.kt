@@ -31,6 +31,29 @@ class ErrorResponseTest {
     }
 
     @Test
+    fun parsesServerValidationBodies() {
+        listOf(
+            "items[0].labels[0]" to "2310",
+            "items" to "2807",
+            "invoiceType" to "2805",
+            "referentDocumentNumber" to "2800",
+            "buyerId" to "2800",
+            "invoiceCategory" to "2805",
+            "documentFunction" to "2805",
+            "requestId" to "2804"
+        ).forEach { (property, code) ->
+            val body = """{"message":"Bad Request","modelState":[{"property":"$property","errors":["$code"]}]}"""
+
+            val error = ErrorResponse.parse(body)
+
+            assertNotNull(body, error)
+            assertEquals(body, "Bad Request", error!!.message)
+            assertEquals(body, property, error.modelState.single().property)
+            assertEquals(body, listOf(code), error.errorCodes)
+        }
+    }
+
+    @Test
     fun parsesPascalCaseBody() {
         val body = """
             { "Message": "The request is invalid.",

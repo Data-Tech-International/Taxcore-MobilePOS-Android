@@ -450,7 +450,6 @@
     <string name="esdc_status_2808">Liste trop longue</string>
     <string name="esdc_status_2809">Élément sécurisé expiré</string>
     <string name="error_sdc_network">Impossible de joindre le CDV. Vérifiez la connexion réseau et réessayez.</string>
-    <string name="error_sign_not_signed">Le ticket de caisse n\'a pas été signé. Réessayez.</string>
     <string name="title_sign_outcome_unknown">Le ticket de caisse est peut-être déjà signé</string>
     <string name="msg_sign_outcome_unknown">La connexion a été perdue avant la réponse du CDV, ce ticket de caisse est donc peut-être déjà signé. Avant d\'envoyer le prochain ticket, l\'application demandera au CDV s\'il a été signé. D\'ici là, ne signez pas cette vente d\'une autre manière.</string>
     <string name="btn_discard_sign_check">Abandonner la vérification</string>

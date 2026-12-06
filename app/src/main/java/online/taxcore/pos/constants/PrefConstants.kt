@@ -43,5 +43,7 @@ class PrefConstants {
         const val LAST_CREDENTIALS_TIME = "online.taxcore.credentials.timestamp"
         const val PENDING_SIGN_REQUEST_ID = "pending_sign_request_id"
         const val PENDING_SIGN_JOURNAL_DATA = "pending_sign_journal_data"
+        const val PENDING_SIGN_PROTOCOL_VERSION = "pending_sign_protocol_version"
+        const val PENDING_SIGN_TARGET = "pending_sign_target"
     }
 }

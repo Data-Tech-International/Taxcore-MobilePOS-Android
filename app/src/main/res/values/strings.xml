@@ -453,7 +453,6 @@
     <string name="esdc_status_2808">List Too Long</string>
     <string name="esdc_status_2809">Secure Element Expired</string>
     <string name="error_sdc_network">Unable to reach the SDC. Check the network connection and try again.</string>
-    <string name="error_sign_not_signed">The invoice was not signed. Try again.</string>
     <string name="title_sign_outcome_unknown">Invoice may already be signed</string>
     <string name="msg_sign_outcome_unknown">The connection was lost before the SDC answered, so this invoice may already be signed. Before sending the next invoice, the app will ask the SDC whether it was signed. Do not sign this sale in any other way until then.</string>
     <string name="btn_discard_sign_check">Discard check</string>

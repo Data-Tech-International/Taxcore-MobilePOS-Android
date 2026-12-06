@@ -38,7 +38,6 @@ class StatusResponse {
     }
 
     fun hasErrors(): Boolean {
-        val errorCodes = arrayListOf<String>()
         return this.gsc.any { it.startsWith("2") }
     }
 }

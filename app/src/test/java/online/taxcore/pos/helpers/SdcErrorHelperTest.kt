@@ -6,6 +6,7 @@ import online.taxcore.pos.data.models.ErrorResponse
 import online.taxcore.pos.helpers.SdcErrorHelper.SignFailure
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -16,6 +17,7 @@ import java.net.NoRouteToHostException
 import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import javax.net.ssl.SSLException
 import javax.net.ssl.SSLHandshakeException
 
 class SdcErrorHelperTest {
@@ -39,7 +41,8 @@ class SdcErrorHelperTest {
             SocketException("Connection reset"),
             EOFException("End of input"),
             IOException("unexpected end of stream"),
-            JsonSyntaxException("Expected BEGIN_OBJECT")
+            JsonSyntaxException("Expected BEGIN_OBJECT"),
+            SSLException("Connection closed by peer")
         ).forEach {
             assertEquals(
                 it.javaClass.simpleName,
@@ -47,6 +50,13 @@ class SdcErrorHelperTest {
                 SdcErrorHelper.classifySignFailure(it)
             )
         }
+    }
+
+    @Test
+    fun subclassOfConnectExceptionIsNotSent() {
+        class RefusedException : ConnectException("Connection refused")
+
+        assertEquals(SignFailure.NOT_SENT, SdcErrorHelper.classifySignFailure(RefusedException()))
     }
 
     @Test
@@ -59,6 +69,13 @@ class SdcErrorHelperTest {
         assertEquals(R.string.esdc_status_2809, SdcErrorHelper.messageFor("2809"))
         assertEquals(R.string.esdc_status_1300, SdcErrorHelper.messageFor("1300"))
         assertEquals(R.string.esdc_status_1999, SdcErrorHelper.messageFor("1999"))
+    }
+
+    @Test
+    fun codesSeenOnTheServerHaveADescription() {
+        listOf("0100", "0210", "2100", "2310", "2800", "2804", "2805", "2807").forEach {
+            assertNotNull(it, SdcErrorHelper.messageFor(it))
+        }
     }
 
     @Test
@@ -119,5 +136,21 @@ class SdcErrorHelperTest {
         assertTrue(SdcErrorHelper.isCredentialError(403, null, null))
         assertTrue(SdcErrorHelper.isCredentialError(400, "Invalid PAC", null))
         assertTrue(SdcErrorHelper.isCredentialError(400, "{}", pinError))
+    }
+
+    @Test
+    fun everyPinErrorCodeIsACredentialError() {
+        listOf("1500", "2100", "2110").forEach { code ->
+            val error = ErrorResponse.parse(
+                """{ "modelState": [ { "property": "", "errors": ["$code"] } ] }"""
+            )
+            assertTrue(code, SdcErrorHelper.isCredentialError(400, "{}", error))
+        }
+    }
+
+    @Test
+    fun unauthorizedAndForbiddenWithEmptyBodyAreCredentialErrors() {
+        assertTrue(SdcErrorHelper.isCredentialError(401, "", null))
+        assertTrue(SdcErrorHelper.isCredentialError(403, "", null))
     }
 }

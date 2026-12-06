@@ -1,0 +1,19 @@
+{
+  "organizationName": "Data Tech International",
+  "serverTimeZone": "Central Europe Standard Time",
+  "street": "Kružni put 7",
+  "city": "11309 Lestane, Belgrade",
+  "country": "RS",
+  "endpoints": {
+    "taxpayerAdminPortal": "https://tap.sandbox.taxcore.online:443/",
+    "taxCoreApi": "https://api.sandbox.taxcore.online:443/",
+    "vsdc": "https://vsdc.sandbox.taxcore.online:443/",
+    "root": "https://sandbox.taxcore.online:443/v/?vl="
+  },
+  "environmentName": "TaxCore Sandbox",
+  "logo": "https://sandbox.taxcore.online:443/DownloadContent/TAlogo.png",
+  "ntpServer": "http://0.pool.ntp.org:80/",
+  "supportedLanguages": [
+    "en-US"
+  ]
+}

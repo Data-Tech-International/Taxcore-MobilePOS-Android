@@ -107,6 +107,31 @@ class SignJournalDataTest {
     }
 
     @Test
+    fun itemOrderMatters() {
+        val bread = itemJson(name = "Bread")
+        val milk = itemJson(name = "Milk")
+
+        assertFalse(data(items = listOf(bread, milk)).isSameSale(data(items = listOf(milk, bread))))
+    }
+
+    @Test
+    fun wholeNumberQuantityEqualsItsDecimalForm() {
+        val decimal = data(items = listOf(itemJson(quantity = 1.0)))
+        val whole = data(items = listOf(itemJson(quantity = 1.0).replace("\"quantity\":1.0", "\"quantity\":1")))
+
+        assertTrue(decimal.isSameSale(whole))
+    }
+
+    @Test
+    fun itemWithoutTaxReadsAsEmptyLabels() {
+        val withoutTax = data(items = listOf("""{"name":"Bread","barcode":"12345678","price":1.5,"quantity":2.0}"""))
+        val emptyTax = data(items = listOf(itemJson(taxes = emptyList())))
+
+        assertTrue(withoutTax.isSameSale(emptyTax))
+        assertFalse(withoutTax.isSameSale(data()))
+    }
+
+    @Test
     fun emptyDataIsNeverTheSameSaleAsAFilledForm() {
         assertFalse(SignJournalData.EMPTY.isSameSale(data()))
     }

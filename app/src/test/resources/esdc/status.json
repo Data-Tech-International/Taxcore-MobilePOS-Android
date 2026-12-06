@@ -1,0 +1,239 @@
+{
+  "sdcDateTime": "2026-12-05T04:38:20.8478501+01:00",
+  "supportedLanguages": [
+    "en-US"
+  ],
+  "uid": "ZPW5JAR7",
+  "taxCoreApi": "https://api.sandbox.taxcore.online/",
+  "isPinRequired": false,
+  "auditRequired": false,
+  "lastInvoiceNumber": "ZPW5JAR7-ZPW5JAR7-148",
+  "protocolVersion": "1.0.0.0",
+  "secureElementVersion": "0.0.0.1",
+  "hardwareVersion": "1.0.0.0",
+  "softwareVersion": "1.0.0.0",
+  "deviceSerialNumber": "00-1002-ZPW5JAR7",
+  "make": "DTI",
+  "model": "DTI",
+  "mssc": [],
+  "gsc": [
+    "0100",
+    "0210"
+  ],
+  "currentTaxRates": {
+    "validFrom": "2025-05-09T06:56:00Z",
+    "groupId": 2,
+    "taxCategories": [
+      {
+        "categoryId": 0,
+        "name": "ECAL",
+        "categoryType": 0,
+        "taxRates": [
+          {
+            "rateId": 0,
+            "rate": 10.0,
+            "label": "F"
+          }
+        ],
+        "orderId": 1
+      },
+      {
+        "categoryId": 1,
+        "name": "N-TAX",
+        "categoryType": 0,
+        "taxRates": [
+          {
+            "rateId": 1,
+            "rate": 0.0,
+            "label": "N"
+          }
+        ],
+        "orderId": 2
+      },
+      {
+        "categoryId": 2,
+        "name": "PBL",
+        "categoryType": 2,
+        "taxRates": [
+          {
+            "rateId": 2,
+            "rate": 0.6,
+            "label": "P"
+          }
+        ],
+        "orderId": 3
+      },
+      {
+        "categoryId": 3,
+        "name": "STT",
+        "categoryType": 0,
+        "taxRates": [
+          {
+            "rateId": 3,
+            "rate": 6.0,
+            "label": "E"
+          }
+        ],
+        "orderId": 4
+      },
+      {
+        "categoryId": 4,
+        "name": "TOTL",
+        "categoryType": 1,
+        "taxRates": [
+          {
+            "rateId": 4,
+            "rate": 2.0,
+            "label": "T"
+          }
+        ],
+        "orderId": 5
+      },
+      {
+        "categoryId": 5,
+        "name": "VAT",
+        "categoryType": 0,
+        "taxRates": [
+          {
+            "rateId": 5,
+            "rate": 9.0,
+            "label": "A"
+          },
+          {
+            "rateId": 6,
+            "rate": 0.0,
+            "label": "B"
+          },
+          {
+            "rateId": 7,
+            "rate": 15.0,
+            "label": "D"
+          }
+        ],
+        "orderId": 6
+      },
+      {
+        "categoryId": 6,
+        "name": "VAT-EXCL",
+        "categoryType": 0,
+        "taxRates": [
+          {
+            "rateId": 8,
+            "rate": 0.0,
+            "label": "C"
+          }
+        ],
+        "orderId": 7
+      }
+    ]
+  },
+  "allTaxRates": [
+    {
+      "validFrom": "2025-05-09T06:56:00Z",
+      "groupId": 2,
+      "taxCategories": [
+        {
+          "categoryId": 0,
+          "name": "ECAL",
+          "categoryType": 0,
+          "taxRates": [
+            {
+              "rateId": 0,
+              "rate": 10.0,
+              "label": "F"
+            }
+          ],
+          "orderId": 1
+        },
+        {
+          "categoryId": 1,
+          "name": "N-TAX",
+          "categoryType": 0,
+          "taxRates": [
+            {
+              "rateId": 1,
+              "rate": 0.0,
+              "label": "N"
+            }
+          ],
+          "orderId": 2
+        },
+        {
+          "categoryId": 2,
+          "name": "PBL",
+          "categoryType": 2,
+          "taxRates": [
+            {
+              "rateId": 2,
+              "rate": 0.6,
+              "label": "P"
+            }
+          ],
+          "orderId": 3
+        },
+        {
+          "categoryId": 3,
+          "name": "STT",
+          "categoryType": 0,
+          "taxRates": [
+            {
+              "rateId": 3,
+              "rate": 6.0,
+              "label": "E"
+            }
+          ],
+          "orderId": 4
+        },
+        {
+          "categoryId": 4,
+          "name": "TOTL",
+          "categoryType": 1,
+          "taxRates": [
+            {
+              "rateId": 4,
+              "rate": 2.0,
+              "label": "T"
+            }
+          ],
+          "orderId": 5
+        },
+        {
+          "categoryId": 5,
+          "name": "VAT",
+          "categoryType": 0,
+          "taxRates": [
+            {
+              "rateId": 5,
+              "rate": 9.0,
+              "label": "A"
+            },
+            {
+              "rateId": 6,
+              "rate": 0.0,
+              "label": "B"
+            },
+            {
+              "rateId": 7,
+              "rate": 15.0,
+              "label": "D"
+            }
+          ],
+          "orderId": 6
+        },
+        {
+          "categoryId": 6,
+          "name": "VAT-EXCL",
+          "categoryType": 0,
+          "taxRates": [
+            {
+              "rateId": 8,
+              "rate": 0.0,
+              "label": "C"
+            }
+          ],
+          "orderId": 7
+        }
+      ]
+    }
+  ]
+}

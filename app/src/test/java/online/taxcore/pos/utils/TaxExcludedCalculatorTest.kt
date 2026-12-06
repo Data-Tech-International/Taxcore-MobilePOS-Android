@@ -56,6 +56,34 @@ class TaxExcludedCalculatorTest {
     }
 
     @Test
+    fun matchesServerTaxableAmountForAllCategoryTypes() {
+        val result = TaxExcludedCalculator.calculate(
+            totalAmount = 100.0,
+            quantity = 2.0,
+            rates = listOf(
+                LabelRate(9.0, TAX_ON_NET),
+                LabelRate(0.60, AMOUNT_PER_QUANTITY),
+                LabelRate(2.0, TAX_ON_TOTAL)
+            )
+        )
+
+        assertEquals(88.865, result.taxableAmount, 0.0)
+        assertEquals(44.4325, result.unitPriceTaxExcluded, 0.0)
+    }
+
+    @Test
+    fun matchesServerTaxableAmountForOneLabel() {
+        val result = TaxExcludedCalculator.calculate(
+            totalAmount = 10.0,
+            quantity = 1.0,
+            rates = listOf(LabelRate(9.0, TAX_ON_NET))
+        )
+
+        assertEquals(9.1743, result.taxableAmount, 0.0)
+        assertEquals(9.1743, result.unitPriceTaxExcluded, 0.0)
+    }
+
+    @Test
     fun noTaxes() {
         val noLabels = TaxExcludedCalculator.calculate(10.0, 4.0, emptyList())
         assertEquals(10.0, noLabels.taxableAmount, 0.0)

@@ -34,6 +34,13 @@ All notable changes to this project will be documented in this file.
 - Stuck loading dialogs and crashes on broken certificates, failed downloads, invalid catalog rows, failed printing and failed journal export
 - v4 signing is blocked when an item has a tax label that is not in the current tax rates or whose tax type is unknown
 - Upgrading from app versions older than 3.5.2 no longer crashes on start
+- An invoice without a reference time no longer sends an empty referent document date
+- A lost sign response is looked up with the protocol version it was sent with, so changing the protocol version in settings no longer signs the sale a second time
+- A recovered invoice shows its SDC time in local time instead of UTC
+- When the SDC finds no invoice right after a sign response is lost, the request stays pending and is checked again on the next Finish, so the sale is not signed twice
+- A pending sign request is checked only on the SDC it was sent to, and after a switch to another E-SDC or V-SDC certificate the app asks the cashier instead of looking it up
+- Signing no longer crashes when the screen was recreated during the request, for example after a dark mode or font size change, and the signed invoice is saved to the journal first
+- A protocol version change in settings now applies to an invoice screen that is already open, so the invoice is no longer signed with the old version and its fields
 
 ## [3.5.2] - 2026-09-01
 

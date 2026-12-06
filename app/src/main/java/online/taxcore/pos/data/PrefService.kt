@@ -242,13 +242,20 @@ class PrefService(context: Context) {
     // Pending sign request
 
     /**
-     * Saves the request id and the journal data of its sign attempt together.
-     * commit, so both are on disk before the request leaves the device.
+     * Saves the request id, the journal data, the protocol version and the target SDC of its sign attempt together.
+     * commit, so all of them are on disk before the request leaves the device.
      */
-    fun savePendingSignRequest(requestId: String, journalDataJson: String) {
+    fun savePendingSignRequest(
+        requestId: String,
+        journalDataJson: String,
+        protocolVersion: String,
+        target: String
+    ) {
         sharedPreferences.edit(commit = true) {
             putString(PrefConstants.PENDING_SIGN_REQUEST_ID, requestId)
             putString(PrefConstants.PENDING_SIGN_JOURNAL_DATA, journalDataJson)
+            putString(PrefConstants.PENDING_SIGN_PROTOCOL_VERSION, protocolVersion)
+            putString(PrefConstants.PENDING_SIGN_TARGET, target)
         }
     }
 
@@ -260,10 +267,22 @@ class PrefService(context: Context) {
         return sharedPreferences.getString(PrefConstants.PENDING_SIGN_JOURNAL_DATA, "").orEmpty()
     }
 
+    /** The protocol version the pending request was sent with, empty when an older build saved it */
+    fun loadPendingSignProtocolVersion(): String {
+        return sharedPreferences.getString(PrefConstants.PENDING_SIGN_PROTOCOL_VERSION, "").orEmpty()
+    }
+
+    /** The SDC the pending request was sent to, empty when an older build saved it */
+    fun loadPendingSignTarget(): String {
+        return sharedPreferences.getString(PrefConstants.PENDING_SIGN_TARGET, "").orEmpty()
+    }
+
     fun clearPendingSignRequest() {
         sharedPreferences.edit(commit = true) {
             remove(PrefConstants.PENDING_SIGN_REQUEST_ID)
             remove(PrefConstants.PENDING_SIGN_JOURNAL_DATA)
+            remove(PrefConstants.PENDING_SIGN_PROTOCOL_VERSION)
+            remove(PrefConstants.PENDING_SIGN_TARGET)
         }
     }
 
