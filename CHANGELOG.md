@@ -13,6 +13,11 @@ All notable changes to this project will be documented in this file.
 - Optional v4 invoice fields: date of supply, document function and invoice additional fields (buyer name and address, seller bank account, invoice note, project name, payment due date, credit/debit note explanation)
 - Optional item unit of measure and item code, sent as v4 item additional fields
 - Lost sign response recovery: each sign request carries a RequestId, and when the response is lost the app asks the SDC whether the invoice was signed before it sends a new one, so a sale is not signed twice
+- Flutter rewrite specification in `docs/specs/flutter-rewrite-spec.md`, with the delivery phase status
+
+### Changed
+
+- Enabled parallel Gradle tooling sync in `gradle.properties`
 
 ### Fixed
 
