@@ -429,6 +429,8 @@ One row. `id` is fixed at 1 by a check constraint.
 
 One row. Columns: `id` fixed at 1, `locale` TEXT default `en`, `theme_mode` TEXT default `system` with the values `system`, `light`, `dark`.
 
+Two more columns: `receipt_paper_size` TEXT not null default `android174pt`, a `ReceiptPaperSize` name of `taxcore_receipt`, the print setting of section 8.7, and `transfer_page_seen` INTEGER not null default 0, set after the first launch shows the transfer page of section 12.1.
+
 **`invoices`**
 
 | Column | Type | Constraints |
@@ -1471,44 +1473,44 @@ Each phase ends with the checks in section 13.2 passing and its acceptance list 
 
 ### Phase 1, core
 
-- [ ] `buildTheme` for light and dark with brand colours per flavour, theme extensions, component themes, theme mode setting, lint rule for literals.
-- [ ] The custom widgets of section 9.4, widget catalog page, golden tests in light and dark.
-- [ ] Drift schema version 1 with DAO tests.
-- [ ] Domain value types and rules with the ported tests.
-- [ ] ARB files generated for four locales.
-- [ ] Router, app shell, error reporting.
+- [x] `buildTheme` for light and dark with brand colours per flavour, theme extensions, component themes, theme mode setting, lint rule for literals.
+- [x] The custom widgets of section 9.4, widget catalog page, golden tests in light and dark.
+- [x] Drift schema version 1 with DAO tests.
+- [x] Domain value types and rules with the ported tests.
+- [x] ARB files generated for four locales.
+- [x] Router, app shell, error reporting.
 
 ### Phase 2, configuration
 
-- [ ] SDC client, transports, error mapping.
-- [ ] Certificate download, import, parsing.
-- [ ] `ConfigureSdc` for V-SDC and E-SDC, mode switch, protocol version.
-- [ ] Startup, dashboard, settings hub, SDC server screens, tax rates, about, language.
+- [x] SDC client, transports, error mapping.
+- [x] Certificate download, import, parsing.
+- [x] `ConfigureSdc` for V-SDC and E-SDC, mode switch, protocol version.
+- [x] Startup, dashboard, settings hub, SDC server screens, tax rates, about, language.
 
 ### Phase 3, catalog and cashiers
 
-- [ ] Catalog hub, list, search, filter, editor.
-- [ ] Catalog import and export with Android fixtures.
-- [ ] Cashiers.
+- [x] Catalog hub, list, search, filter, editor.
+- [x] Catalog import and export with Android fixtures.
+- [x] Cashiers.
 
 ### Phase 4, invoicing
 
-- [ ] Draft screen for v3 and v4, picker, favourites, quantity dialog.
-- [ ] Request builder with the contract test.
-- [ ] `SignInvoice` with recovery and the use case tests.
-- [ ] Receipt screen, PDF, print, share.
+- [x] Draft screen for v3 and v4, picker, favourites, quantity dialog.
+- [x] Request builder with the contract test.
+- [x] `SignInvoice` with recovery and the use case tests.
+- [x] Receipt screen, PDF, print, share.
 - [ ] Camera scanner on mobile.
 
 ### Phase 5, stored invoices and desktop
 
-- [ ] Invoice hub, list, filter, copy, refund.
+- [x] Invoice hub, list, filter, copy, refund.
 - [ ] Invoice import and export, export and clear.
-- [ ] Expanded layouts, shortcuts, USB scanner, right click menus.
+- [x] Expanded layouts, shortcuts, USB scanner, right click menus.
 - [ ] Printer tests on Windows.
 
 ### Phase 6, transfer and release
 
-- [ ] Transfer page in the Flutter app and import tests with Android 3.5.2 and 4.0.0 fixtures.
+- [x] Transfer page in the Flutter app and import tests with Android 3.5.2 and 4.0.0 fixtures.
 - [ ] Final Android release with the transfer notice.
 - [ ] Integration tests on Android, Windows and macOS.
 - [ ] Installers and signing for all platforms.
