@@ -47,6 +47,13 @@ All notable changes to this project will be documented in this file.
 - Signing no longer crashes when the screen was recreated during the request, for example after a dark mode or font size change, and the signed invoice is saved to the journal first
 - A protocol version change in settings now applies to an invoice screen that is already open, so the invoice is no longer signed with the old version and its fields
 
+## [3.5.3] - 2026-09-29
+
+### Removed
+
+- Removed unused READ_MEDIA_IMAGES, READ_MEDIA_VIDEO and READ_MEDIA_AUDIO permissions that blocked Google Play uploads under the Photo and Video Permissions policy
+- Removed unnecessary storage permission prompts before export and invoice sharing
+
 ## [3.5.2] - 2026-09-01
 
 ### Fixed
