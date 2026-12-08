@@ -50,6 +50,7 @@ import online.taxcore.pos.enums.InvoiceActivityType
 import online.taxcore.pos.extensions.onTextChanged
 import online.taxcore.pos.extensions.visible
 import online.taxcore.pos.helpers.AlertDialogHelper
+import online.taxcore.pos.helpers.SdcErrorHelper
 import online.taxcore.pos.ui.base.BaseActivity
 import online.taxcore.pos.ui.catalog.CatalogActivity
 import online.taxcore.pos.ui.invoice.InvoiceActivity
@@ -59,7 +60,6 @@ import online.taxcore.pos.ui.settings.SettingsDetailsActivity
 import online.taxcore.pos.ui.settings.SettingsDetailsActivity.Companion.FRAGMENT_SDC_CONFIGURE
 import online.taxcore.pos.utils.isOffline
 import online.taxcore.pos.utils.longToast
-import java.io.IOException
 import java.util.Locale
 import javax.inject.Inject
 
@@ -317,7 +317,7 @@ class DashboardActivity : BaseActivity() {
         val configDialog = createLoadingDialog()
 
         SdcService.fetchVsdcConfiguration(
-            clientAuthority, pac, onStart = {
+            clientAuthority, pac, prefService.loadProtocolVersion(), onStart = {
             configDialog.show()
         }, onSuccessEnv = {
             prefService.saveEnvData(it)
@@ -331,8 +331,8 @@ class DashboardActivity : BaseActivity() {
             initHeader()
             longToast(getString(R.string.toast_configuration_changed))
         },
-            onError = {
-                longToast(getString(R.string.error_provide_valid_pac))
+            onError = { type, detail ->
+                longToast(SdcErrorHelper.configErrorMessage(this, type, detail, isVsdc = true))
             },
             onEnd = {
                 configDialog.cancel()
@@ -386,7 +386,8 @@ class DashboardActivity : BaseActivity() {
                             CertAuthority.certificateParams(cert.pfxData, savedCertPass)
 
                         fetchConfig(pacInput, clientAuthority, cert.name)
-                    } catch (ex: Error) {
+                    } catch (ex: Exception) {
+                        // Wrong password, corrupted or empty keystore
                         longToast(getString(R.string.error_wrong_pass_or_file))
                     }
                 }
@@ -468,7 +469,7 @@ class DashboardActivity : BaseActivity() {
                 showPacInputDialog { pacInput ->
                     fetchConfig(pacInput, clientAuthority, certName)
                 }
-            } catch (e: IOException) {
+            } catch (e: Exception) {
                 longToast(getString(R.string.error_wrong_pass_or_file))
             }
         }

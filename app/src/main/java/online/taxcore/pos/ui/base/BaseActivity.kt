@@ -32,7 +32,9 @@ abstract class BaseActivity : AppCompatActivity(), HasSupportFragmentInjector {
 
         newBase?.let {
             // get chosen language from shread preference
-            val localeToSwitchTo = PrefService(it).loadLocale()
+            // Plain prefs only: a failing encrypted PrefService must not crash here,
+            // SplashActivity recovers from it
+            val localeToSwitchTo = PrefService.loadLocale(it)
             val localeUpdatedContext: ContextWrapper =
                 CtxUtils.updateLocale(newBase, localeToSwitchTo)
 

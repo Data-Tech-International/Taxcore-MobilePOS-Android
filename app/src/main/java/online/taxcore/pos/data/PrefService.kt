@@ -13,6 +13,7 @@ import online.taxcore.pos.data.models.CertData
 import online.taxcore.pos.data.models.EnvData
 import online.taxcore.pos.data.models.EnvResponse
 import online.taxcore.pos.data.models.StatusResponse
+import online.taxcore.pos.enums.ProtocolVersion
 import java.io.File
 import java.security.KeyStore
 import java.security.cert.X509Certificate
@@ -25,6 +26,34 @@ class PrefService(context: Context) {
     companion object {
         private const val TAG = "PrefService"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+
+        // Reads the plain preferences only, so it works even when the
+        // encrypted preferences or the master key can not be opened
+        fun loadLocale(context: Context): Locale {
+            val lngTag = context.getSharedPreferences(PrefConstants.SP_NAME_KEY, Context.MODE_PRIVATE)
+                .getString(PrefConstants.APP_LOCALE, "en").orEmpty()
+            return Locale.forLanguageTag(lngTag)
+        }
+
+        /**
+         * Last-resort recovery when PrefService can not be created.
+         * Clears only the plain and encrypted preferences and the master key,
+         * so the Realm journal and stored certificates are kept.
+         */
+        fun resetStorage(context: Context) {
+            // clear() + commit() also drops the in-memory copy that
+            // getSharedPreferences() caches for the process
+            context.getSharedPreferences(PrefConstants.SP_SECURED_NAME_KEY, Context.MODE_PRIVATE)
+                .edit(commit = true) { clear() }
+            context.getSharedPreferences(PrefConstants.SP_NAME_KEY, Context.MODE_PRIVATE)
+                .edit(commit = true) { clear() }
+
+            val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE)
+            keyStore.load(null)
+            if (keyStore.containsAlias(MasterKeys.AES256_GCM_SPEC.keystoreAlias)) {
+                keyStore.deleteEntry(MasterKeys.AES256_GCM_SPEC.keystoreAlias)
+            }
+        }
     }
 
     private val keyGenParameterSpec: KeyGenParameterSpec = MasterKeys.AES256_GCM_SPEC
@@ -210,8 +239,69 @@ class PrefService(context: Context) {
         return Locale.forLanguageTag(lngTag)
     }
 
+    // Pending sign request
+
+    /**
+     * Saves the request id, the journal data, the protocol version and the target SDC of its sign attempt together.
+     * commit, so all of them are on disk before the request leaves the device.
+     */
+    fun savePendingSignRequest(
+        requestId: String,
+        journalDataJson: String,
+        protocolVersion: String,
+        target: String
+    ) {
+        sharedPreferences.edit(commit = true) {
+            putString(PrefConstants.PENDING_SIGN_REQUEST_ID, requestId)
+            putString(PrefConstants.PENDING_SIGN_JOURNAL_DATA, journalDataJson)
+            putString(PrefConstants.PENDING_SIGN_PROTOCOL_VERSION, protocolVersion)
+            putString(PrefConstants.PENDING_SIGN_TARGET, target)
+        }
+    }
+
+    fun loadPendingSignRequestId(): String {
+        return sharedPreferences.getString(PrefConstants.PENDING_SIGN_REQUEST_ID, "").orEmpty()
+    }
+
+    fun loadPendingSignJournalData(): String {
+        return sharedPreferences.getString(PrefConstants.PENDING_SIGN_JOURNAL_DATA, "").orEmpty()
+    }
+
+    /** The protocol version the pending request was sent with, empty when an older build saved it */
+    fun loadPendingSignProtocolVersion(): String {
+        return sharedPreferences.getString(PrefConstants.PENDING_SIGN_PROTOCOL_VERSION, "").orEmpty()
+    }
+
+    /** The SDC the pending request was sent to, empty when an older build saved it */
+    fun loadPendingSignTarget(): String {
+        return sharedPreferences.getString(PrefConstants.PENDING_SIGN_TARGET, "").orEmpty()
+    }
+
+    fun clearPendingSignRequest() {
+        sharedPreferences.edit(commit = true) {
+            remove(PrefConstants.PENDING_SIGN_REQUEST_ID)
+            remove(PrefConstants.PENDING_SIGN_JOURNAL_DATA)
+            remove(PrefConstants.PENDING_SIGN_PROTOCOL_VERSION)
+            remove(PrefConstants.PENDING_SIGN_TARGET)
+        }
+    }
+
     fun setLanguage(locale: String) {
         sharedPreferences.edit { putString(PrefConstants.APP_LOCALE, locale) }
+    }
+
+    // Protocol version
+
+    fun loadProtocolVersion(): ProtocolVersion {
+        val version = sharedPreferences.getString(
+            PrefConstants.PROTOCOL_VERSION,
+            ProtocolVersion.V3.value
+        )
+        return ProtocolVersion.entries.firstOrNull { it.value == version } ?: ProtocolVersion.V3
+    }
+
+    fun setProtocolVersion(version: ProtocolVersion) {
+        sharedPreferences.edit { putString(PrefConstants.PROTOCOL_VERSION, version.value) }
     }
 
     // ENV
@@ -318,6 +408,11 @@ class PrefService(context: Context) {
 
     private fun clearCorruptedEncryptedPreferences(context: Context) {
         try {
+            // Clear the in-memory copy cached by getSharedPreferences() as well,
+            // otherwise the retry reads the same corrupted keyset again
+            context.getSharedPreferences(PrefConstants.SP_SECURED_NAME_KEY, Context.MODE_PRIVATE)
+                .edit(commit = true) { clear() }
+
             // Clear the encrypted SharedPreferences file
             val sharedPrefsFile = File(
                 context.applicationInfo.dataDir + "/shared_prefs",

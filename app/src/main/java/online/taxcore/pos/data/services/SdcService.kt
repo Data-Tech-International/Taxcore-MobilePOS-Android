@@ -7,14 +7,40 @@ import online.taxcore.pos.data.api.handleCertificates.ClientAuthority
 import online.taxcore.pos.data.local.TaxesManager
 import online.taxcore.pos.data.models.EnvResponse
 import online.taxcore.pos.data.models.StatusResponse
+import online.taxcore.pos.enums.ProtocolVersion
 import retrofit2.Call
 import retrofit2.Callback
 import retrofit2.Response
+import java.io.IOException
+
+enum class SdcErrorType {
+    /** The SDC client could not be created from the address or certificate */
+    INVALID_ADDRESS,
+
+    /** The request failed before a response was received */
+    NETWORK,
+
+    /** HTTP 401/403 or a PAC error */
+    AUTH,
+
+    /** Any other non-2xx response, detail is the HTTP status code */
+    HTTP,
+
+    /** The SDC status reports an error, detail is the status code */
+    STATUS,
+
+    /** A 2xx response without a body */
+    INVALID_RESPONSE,
+
+    /** The tax rates could not be saved */
+    STORAGE
+}
 
 object SdcService {
 
     fun pingEsdcServer(
         endpoint: String,
+        protocolVersion: ProtocolVersion,
         onStart: () -> Unit,
         onSuccess: () -> Unit,
         onError: (message: String?) -> Unit,
@@ -24,13 +50,15 @@ object SdcService {
         onStart()
 
         val esdcService = APIClient.esdc(endpoint)
-        val pingRequest = esdcService?.attention()
+        val pingRequest = esdcService?.attention(protocolVersion.value)
 
         if (pingRequest == null) {
             onError(null)
+            onEnd()
+            return
         }
 
-        pingRequest?.enqueue(object : Callback<ResponseBody> {
+        pingRequest.enqueue(object : Callback<ResponseBody> {
             override fun onFailure(call: Call<ResponseBody>, t: Throwable) {
                 onError(null)
                 onEnd()
@@ -50,22 +78,28 @@ object SdcService {
 
     fun fetchEsdcConfiguration(
         endpoint: String,
+        protocolVersion: ProtocolVersion,
         onStart: () -> Unit,
         onSuccessEnv: (res: EnvResponse) -> Unit,
         onSuccessStatus: (res: StatusResponse) -> Unit,
-        onError: (message: String) -> Unit,
+        onError: (type: SdcErrorType, detail: String?) -> Unit,
         onEnd: () -> Unit
     ) {
 
         onStart()
 
         val apiServer = APIClient.esdc(endpoint)
-        var errorMsg = "Unable to complete request"
 
-        val statusCall = apiServer?.fetchStatus()
-        statusCall?.enqueue(object : Callback<StatusResponse> {
+        if (apiServer == null) {
+            onError(SdcErrorType.INVALID_ADDRESS, null)
+            onEnd()
+            return
+        }
+
+        val statusCall = apiServer.fetchStatus(protocolVersion.value)
+        statusCall.enqueue(object : Callback<StatusResponse> {
             override fun onFailure(call: Call<StatusResponse>, t: Throwable) {
-                onError(errorMsg)
+                onError(SdcErrorType.NETWORK, null)
                 onEnd()
             }
 
@@ -75,29 +109,28 @@ object SdcService {
             ) {
 
                 if (response.code() != 200) {
-                    onError("")
+                    onError(httpErrorType(response), response.code().toString())
                     return onEnd()
                 }
 
-                val statusResponse = response.body() ?: return onEnd()
+                val statusResponse = response.body()
+                if (statusResponse == null) {
+                    onError(SdcErrorType.INVALID_RESPONSE, null)
+                    return onEnd()
+                }
 
                 if (statusResponse.hasErrors()) {
                     val errorCode = statusResponse.gsc.first { it.startsWith("2") }
-                    onError(errorCode)
+                    onError(SdcErrorType.STATUS, errorCode)
                     onEnd()
                     return
                 }
 
-                val envRequest = apiServer.fetchEnvParams()
+                val envRequest = apiServer.fetchEnvParams(protocolVersion.value)
                 envRequest.enqueue(object : Callback<EnvResponse> {
                     override fun onFailure(call: Call<EnvResponse>, t: Throwable) {
-
-                        t.message?.let {
-                            errorMsg = it
-                        }
-
+                        onError(SdcErrorType.NETWORK, null)
                         onEnd()
-                        onError(errorMsg)
                     }
 
                     override fun onResponse(
@@ -105,15 +138,23 @@ object SdcService {
                         response: Response<EnvResponse>
                     ) {
                         if (response.isSuccessful.not()) {
-                            onError("")
+                            onError(httpErrorType(response), response.code().toString())
                             onEnd()
                             return
                         }
 
-                        val environment = response.body() ?: return onEnd()
+                        val environment = response.body()
+                        if (environment == null) {
+                            onError(SdcErrorType.INVALID_RESPONSE, null)
+                            return onEnd()
+                        }
+
                         val activeTaxItems = statusResponse.getTaxLabels(environment.country)
 
-                        TaxesManager.replaceActiveTaxItems(activeTaxItems)
+                        if (TaxesManager.replaceActiveTaxItems(activeTaxItems).not()) {
+                            onError(SdcErrorType.STORAGE, null)
+                            return onEnd()
+                        }
 
                         AppSession.let {
                             it.isAppConfigured = true
@@ -132,48 +173,54 @@ object SdcService {
     fun fetchVsdcConfiguration(
         clientAuthority: ClientAuthority,
         pac: String,
+        protocolVersion: ProtocolVersion,
         onStart: () -> Unit,
         onSuccessStatus: (StatusResponse: StatusResponse) -> Unit,
         onSuccessEnv: (res: EnvResponse) -> Unit,
-        onError: (message: String) -> Unit,
+        onError: (type: SdcErrorType, detail: String?) -> Unit,
         onEnd: () -> Unit
     ) {
         onStart()
 
-        val apiServer = APIClient.vsdc(clientAuthority)
+        // Building the client reads the V-SDC address from the certificate and
+        // sets up TLS; it throws on a broken certificate or address
+        val apiServer = try {
+            APIClient.vsdc(clientAuthority)
+        } catch (e: Exception) {
+            null
+        }
 
-        var errorMsg = "Unable to complete request"
+        if (apiServer == null) {
+            onError(SdcErrorType.INVALID_ADDRESS, null)
+            onEnd()
+            return
+        }
 
-        val call = apiServer?.fetchEnvParams(pac)
-        call?.enqueue(object : Callback<EnvResponse> {
+        val call = apiServer.fetchEnvParams(protocolVersion.value, pac)
+        call.enqueue(object : Callback<EnvResponse> {
             override fun onFailure(call: Call<EnvResponse>, t: Throwable) {
-
-                t.message?.let {
-                    errorMsg = it
-                }
-
+                onError(SdcErrorType.NETWORK, null)
                 onEnd()
-                onError(errorMsg)
             }
 
             override fun onResponse(call: Call<EnvResponse>, response: Response<EnvResponse>) {
                 if (response.isSuccessful.not()) {
-                    onError("")
+                    onError(httpErrorType(response), response.code().toString())
                     onEnd()
                     return
                 }
 
-                val environment = response.body() ?: return onEnd()
+                val environment = response.body()
+                if (environment == null) {
+                    onError(SdcErrorType.INVALID_RESPONSE, null)
+                    return onEnd()
+                }
 
-                val statusCall = apiServer.getTaxes(pac)
+                val statusCall = apiServer.getTaxes(protocolVersion.value, pac)
                 statusCall.enqueue(object : Callback<StatusResponse> {
                     override fun onFailure(call: Call<StatusResponse>, t: Throwable) {
-                        t.message?.let {
-                            errorMsg = it
-                        }
-
+                        onError(SdcErrorType.NETWORK, null)
                         onEnd()
-                        onError(errorMsg)
                     }
 
                     override fun onResponse(
@@ -181,12 +228,25 @@ object SdcService {
                         response: Response<StatusResponse>
                     ) {
                         if (response.isSuccessful.not()) {
-                            onError("Unsuccessful request")
+                            onError(httpErrorType(response), response.code().toString())
                             onEnd()
                             return
                         }
 
-                        val statusResponse = response.body()!!
+                        val statusResponse = response.body()
+                        if (statusResponse == null) {
+                            onError(SdcErrorType.INVALID_RESPONSE, null)
+                            return onEnd()
+                        }
+
+                        val taxes =
+                            statusResponse.getTaxLabels(environment.country)
+
+                        // Remove previous taxes from DB
+                        if (TaxesManager.replaceActiveTaxItems(taxes).not()) {
+                            onError(SdcErrorType.STORAGE, null)
+                            return onEnd()
+                        }
 
                         AppSession.let {
                             it.shouldAskForConfiguration = false
@@ -194,12 +254,6 @@ object SdcService {
                             it.resetSessionCredentials()
                             it.pacCode = pac
                         }
-
-                        val taxes =
-                            statusResponse.getTaxLabels(environment.country)
-
-                        // Remove previous taxes from DB
-                        TaxesManager.replaceActiveTaxItems(taxes)
 
                         onSuccessEnv(environment)
                         onSuccessStatus(statusResponse)
@@ -211,5 +265,16 @@ object SdcService {
         })
 
     }
-}
 
+    private fun httpErrorType(response: Response<*>): SdcErrorType {
+        if (response.code() == 401 || response.code() == 403) return SdcErrorType.AUTH
+
+        val errorBody = try {
+            response.errorBody()?.string()
+        } catch (e: IOException) {
+            null
+        }
+
+        return if (errorBody?.contains("PAC") == true) SdcErrorType.AUTH else SdcErrorType.HTTP
+    }
+}

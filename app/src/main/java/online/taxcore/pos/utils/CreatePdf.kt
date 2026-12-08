@@ -16,6 +16,7 @@ object CreatePdf {
 
     //write method takes two parameter pdf name and content
     //return true if pdf successfully created
+    //imageByteArray is the QR code image, the PDF is built without it when null
     fun write(
         filePath: String?,
         invoiceJournal: String,
@@ -64,8 +65,8 @@ object CreatePdf {
 
             val bf = BaseFont.createFont(FONT_CONSOLA_MONO, BaseFont.IDENTITY_H, BaseFont.EMBEDDED)
             val bfBold12 = Font(bf, 7f, Font.NORMAL, BaseColor(0, 0, 0))
-            val qrCodeImage = Image.getInstance(imageByteArray)
-            qrCodeImage.scaleAbsolute(163f, 163f)
+            val qrCodeImage = imageByteArray?.let { Image.getInstance(it) }
+            qrCodeImage?.scaleAbsolute(163f, 163f)
 
             val pHeaderStart = Paragraph(headerStart, bfBold12)
             pHeaderStart.setLeading(0f, 1f)
@@ -90,7 +91,7 @@ object CreatePdf {
             cell.addElement(pCompanyText)
             cell.addElement(pHeaderInfo)
             cell.addElement(pInvoiceMain)
-            cell.addElement(qrCodeImage)
+            qrCodeImage?.let { cell.addElement(it) }
             cell.addElement(pFooterText)
 
             val table = PdfPTable(1)
@@ -100,7 +101,8 @@ object CreatePdf {
 
             val rows = invoiceJournal.split("\r\n".toRegex()).dropLastWhile { it.isEmpty() }
                 .toTypedArray().size
-            val pageSize = Rectangle(174f, (163 + rows * 7.7).toFloat())
+            val qrCodeHeight = if (qrCodeImage != null) 163 else 0
+            val pageSize = Rectangle(174f, (qrCodeHeight + rows * 7.7).toFloat())
 
             val document = Document(pageSize)
             document.setMargins(5f, 5f, 0f, 0f)
@@ -116,9 +118,14 @@ object CreatePdf {
             true
         } catch (e: IOException) {
             e.printStackTrace()
+            // exception type only, the message can contain journal content
+            FirebaseCrashlytics.getInstance()
+                .recordException(IllegalStateException("PDF write failed: ${e.javaClass.simpleName}"))
             false
         } catch (e: DocumentException) {
             e.printStackTrace()
+            FirebaseCrashlytics.getInstance()
+                .recordException(IllegalStateException("PDF write failed: ${e.javaClass.simpleName}"))
             false
         }
     }

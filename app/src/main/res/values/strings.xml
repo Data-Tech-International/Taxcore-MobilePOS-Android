@@ -313,6 +313,31 @@
     <string name="paste_and_sign">Paste and Sign</string>
     <string name="catalog_import_in_progress">Importing catalog, please wait…</string>
     <string name="title_language">Language</string>
+    <string name="title_protocol_version">Protocol version</string>
+    <string name="title_protocol_version_value">Protocol version (%1$s)</string>
+    <string name="invoice_category">Invoice Category:</string>
+    <string name="error_buyer_id_required">Buyer TIN is required for this invoice category</string>
+    <string name="invoice_v4_additional_fields">Additional v4 fields</string>
+    <string name="date_of_supply">Date of supply</string>
+    <string name="document_function">Document function</string>
+    <string name="document_function_none">None</string>
+    <string name="buyer_name">Buyer name</string>
+    <string name="buyer_address">Buyer address</string>
+    <string name="seller_bank_account">Seller bank account</string>
+    <string name="invoice_note">Invoice note</string>
+    <string name="project_name">Project name</string>
+    <string name="payment_due_date">Payment due date</string>
+    <string name="credit_note_explanation">Credit note explanation</string>
+    <string name="debit_note_explanation">Debit note explanation</string>
+    <string name="error_buyer_id_required_date_of_supply">Buyer TIN is required when date of supply is set</string>
+    <string name="item_unit">Unit of measure</string>
+    <string name="item_code">Item code</string>
+    <string name="invoice_category_b2c" translatable="false">B2C</string>
+    <string name="invoice_category_b2b" translatable="false">B2B</string>
+    <string name="invoice_category_b2g" translatable="false">B2G</string>
+    <string name="invoice_category_g2c" translatable="false">G2C</string>
+    <string name="invoice_category_g2b" translatable="false">G2B</string>
+    <string name="invoice_category_g2g" translatable="false">G2G</string>
 
     <string name="update_date">Date update: </string>
     <string name="app_version">Version: </string>
@@ -412,4 +437,35 @@
     <string name="error_wrong_json_type">Wrong JSON type</string>
     <string name="error_invalid_json_format">Invalid JSON format</string>
     <string name="error_unable_to_import_journal">Unable to import journal</string>
+
+    <string name="esdc_status_1999">Undefined Warning</string>
+    <string name="esdc_status_2220">SE Communication Failed</string>
+    <string name="esdc_status_2230">SE Protocol Mismatch</string>
+    <string name="esdc_status_2310">Invalid Tax Labels</string>
+    <string name="esdc_status_2800">Field Required</string>
+    <string name="esdc_status_2801">Field Value Too Long</string>
+    <string name="esdc_status_2802">Field Value Too Short</string>
+    <string name="esdc_status_2803">Invalid Field Length</string>
+    <string name="esdc_status_2804">Field Out Of Range</string>
+    <string name="esdc_status_2805">Invalid Field Value</string>
+    <string name="esdc_status_2806">Invalid Data Format</string>
+    <string name="esdc_status_2807">List Too Short</string>
+    <string name="esdc_status_2808">List Too Long</string>
+    <string name="esdc_status_2809">Secure Element Expired</string>
+    <string name="error_sdc_network">Unable to reach the SDC. Check the network connection and try again.</string>
+    <string name="title_sign_outcome_unknown">Invoice may already be signed</string>
+    <string name="msg_sign_outcome_unknown">The connection was lost before the SDC answered, so this invoice may already be signed. Before sending the next invoice, the app will ask the SDC whether it was signed. Do not sign this sale in any other way until then.</string>
+    <string name="btn_discard_sign_check">Discard check</string>
+    <string name="error_journal_save_failed">The invoice is signed, but it could not be saved to the journal. The app will try to save it again before the next invoice.</string>
+    <string name="error_general_with_code">Something went wrong (HTTP %1$d). Try again.</string>
+    <string name="warning_sdc_unreachable_cached_taxes">Unable to refresh tax rates from the SDC. Saved tax rates are used.</string>
+    <string name="error_sdc_credentials_rejected">The SDC rejected the saved credentials. Configure the app again.</string>
+    <string name="error_invalid_port">Port must be between 1 and 65535</string>
+    <string name="toast_journal_export_failed">Journal export failed.</string>
+    <string name="invoice_share_subject_from">%1$s from %2$s</string>
+    <string name="error_v4_unknown_tax_label">Tax label %1$s is not in the current tax rates. Remove it from the item before signing.</string>
+    <string name="error_v4_unknown_tax_category">The tax rate type of label %1$s is unknown. Refresh tax rates by configuring the server connection again.</string>
+    <string name="error_pdf_failed">Unable to create the PDF.</string>
+    <string name="title_recovered_invoice">Earlier invoice recovered</string>
+    <string name="msg_recovered_invoice">An earlier sale was signed, but its response was lost. It is now saved to the journal and its receipt is shown next.\n\nThe current sale has NOT been signed yet. Check it and tap Sign invoice again.</string>
 </resources>

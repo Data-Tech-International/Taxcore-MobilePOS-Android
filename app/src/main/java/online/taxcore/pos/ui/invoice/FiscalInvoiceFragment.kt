@@ -24,6 +24,7 @@ import online.taxcore.pos.databinding.InvoicePreviewDialogBinding
 import online.taxcore.pos.enums.ExportMimeType
 import online.taxcore.pos.ui.base.BaseActivity
 import online.taxcore.pos.utils.CreatePdf
+import online.taxcore.pos.utils.toast
 import java.io.File
 
 class FiscalInvoiceFragment : DialogFragment() {
@@ -50,8 +51,11 @@ class FiscalInvoiceFragment : DialogFragment() {
                     putString("ARG_FRAGMENT_TYPE", fType)
                 }
             }
-            val ft = supportFragmentManager?.beginTransaction()!!
-            dialog.show(ft, TAG)
+            val fragmentManager = supportFragmentManager ?: return
+            // Showing after onSaveInstanceState throws, callers show it again on resume
+            if (fragmentManager.isStateSaved) return
+
+            dialog.show(fragmentManager.beginTransaction(), TAG)
         }
     }
 
@@ -116,8 +120,7 @@ class FiscalInvoiceFragment : DialogFragment() {
         invoiceNumber: String,
         invoiceJournal: String = ""
     ) {
-        val imageBytes = arguments?.getString("QrCode")
-        val imageByteArray = Base64.decode(imageBytes, Base64.DEFAULT)
+        val imageByteArray = qrCodeBytes()
         //Create file path for Pdf
         val fileDirPath = requireActivity().cacheDir.absolutePath
         val fullFilePath = fileDirPath + File.separator + invoiceNumber + ".pdf"
@@ -130,16 +133,37 @@ class FiscalInvoiceFragment : DialogFragment() {
                 .getSystemService(Context.PRINT_SERVICE) as PrintManager
             val jobName = this.getString(R.string.app_name) + " doc"
             printManager.print(jobName, MyPrintDocumentAdapter(invoiceNumber, fileDirPath), null)
+        } else {
+            toast(getString(R.string.error_pdf_failed))
         }
     }
 
     private fun showQrCode() {
-        val imageBytes = arguments?.getString("QrCode")
-        val imageByteArray = Base64.decode(imageBytes, Base64.DEFAULT)
+        val imageByteArray = qrCodeBytes()
+        if (imageByteArray == null) {
+            binding.dialogFragmentQrCode.visibility = View.GONE
+            return
+        }
+
         Glide.with(this)
             .asBitmap()
             .load(imageByteArray)
             .into(binding.dialogFragmentQrCode)
+    }
+
+    /**
+     * Null when the invoice has no QR code: missing, stored as "null" by older versions,
+     * or not valid Base64 (imported journals).
+     */
+    private fun qrCodeBytes(): ByteArray? {
+        val qrCode = arguments?.getString("QrCode")
+        if (qrCode.isNullOrBlank() || qrCode == "null") return null
+
+        return try {
+            Base64.decode(qrCode, Base64.DEFAULT)
+        } catch (e: IllegalArgumentException) {
+            null
+        }
     }
 
     private fun createAndSharePdf(
@@ -147,8 +171,7 @@ class FiscalInvoiceFragment : DialogFragment() {
         invoiceJournal: String = ""
     ) {
         val pref = PreferenceManager.getDefaultSharedPreferences(requireContext())
-        val imageBytes = arguments?.getString("QrCode")
-        val imageByteArray = Base64.decode(imageBytes, Base64.DEFAULT)
+        val imageByteArray = qrCodeBytes()
         //Create file path for Pdf
         val filePath = requireActivity().cacheDir.absolutePath + File.separator + pdfTitle + ".pdf"
 
@@ -176,6 +199,8 @@ class FiscalInvoiceFragment : DialogFragment() {
             }
 
             startActivity(Intent.createChooser(shareIntent, getString(R.string.title_select_app)))
+        } else {
+            toast(getString(R.string.error_pdf_failed))
         }
     }
 
@@ -183,6 +208,6 @@ class FiscalInvoiceFragment : DialogFragment() {
         if (seller.isEmpty()) {
             "${getString(R.string.invoice)} $pdfTitle"
         } else {
-            "${getString(R.string.invoice)} $pdfTitle from $seller"
+            getString(R.string.invoice_share_subject_from, "${getString(R.string.invoice)} $pdfTitle", seller)
         }
 }

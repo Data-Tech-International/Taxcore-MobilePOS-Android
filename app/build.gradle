@@ -6,9 +6,9 @@ apply plugin: 'realm-android'
 // Add the Firebase Crashlytics plugin.
 apply plugin: 'com.google.firebase.crashlytics'
 
-def versionMajor = 3
-def versionMinor = 5
-def versionPatch = 3
+def versionMajor = 4
+def versionMinor = 0
+def versionPatch = 0
 def versionBuild = 1
 
 def appVersionBuild = Integer.valueOf(System.env.GITHUB_RUN_NUMBER ?: versionBuild)
@@ -158,6 +158,9 @@ dependencies {
     implementation 'com.karumi:dexter:6.2.3'
 
     implementation "me.dm7.barcodescanner:zxing:1.9.8"
+
+    testImplementation "junit:junit:4.13.2"
+    testImplementation "com.squareup.okhttp3:mockwebserver3:5.3.2"
 }
 
 apply plugin: 'com.google.gms.google-services'

@@ -6,9 +6,11 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.FragmentManager
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
+import online.taxcore.pos.databinding.BottomFragmentInvoiceCategoryBinding
 import online.taxcore.pos.databinding.BottomFragmentInvoiceTypeBinding
 import online.taxcore.pos.databinding.BottomFragmentPaymentBinding
 import online.taxcore.pos.databinding.BottomFragmentTransactionTypeBinding
+import online.taxcore.pos.enums.InvoiceCategory
 import online.taxcore.pos.enums.InvoiceOption
 import online.taxcore.pos.enums.InvoiceType
 import online.taxcore.pos.enums.PaymentType
@@ -20,6 +22,7 @@ interface OnInvoiceOptionResult {
     fun onInvoiceTypeChanged(invoiceType: InvoiceType, selectedValue: String)
     fun onTransactionTypeChanged(transactionType: TransactionType, selectedValue: String)
     fun onPaymentChanged(paymentType: PaymentType, selectedValue: String)
+    fun onInvoiceCategoryChanged(invoiceCategory: InvoiceCategory)
 }
 
 class InvoiceBottomDialog : BottomSheetDialogFragment() {
@@ -28,6 +31,7 @@ class InvoiceBottomDialog : BottomSheetDialogFragment() {
     private var invoiceBinding: BottomFragmentInvoiceTypeBinding? = null
     private var transactionBinding: BottomFragmentTransactionTypeBinding? = null
     private var paymentBinding: BottomFragmentPaymentBinding? = null
+    private var categoryBinding: BottomFragmentInvoiceCategoryBinding? = null
 
     companion object {
         var result: OnInvoiceOptionResult? = null
@@ -62,6 +66,10 @@ class InvoiceBottomDialog : BottomSheetDialogFragment() {
                 paymentBinding = BottomFragmentPaymentBinding.inflate(inflater, container, false)
                 paymentBinding?.root
             }
+            InvoiceOption.CATEGORY.value -> {
+                categoryBinding = BottomFragmentInvoiceCategoryBinding.inflate(inflater, container, false)
+                categoryBinding?.root
+            }
             else -> null
         }
     }
@@ -71,6 +79,7 @@ class InvoiceBottomDialog : BottomSheetDialogFragment() {
             InvoiceOption.INVOICE.value -> initListenerInvoice()
             InvoiceOption.TRANSACTION.value -> initListenerTransaction()
             InvoiceOption.PAYMENT.value -> initListenerPayment()
+            InvoiceOption.CATEGORY.value -> initListenerCategory()
         }
     }
 
@@ -79,6 +88,26 @@ class InvoiceBottomDialog : BottomSheetDialogFragment() {
         invoiceBinding = null
         transactionBinding = null
         paymentBinding = null
+        categoryBinding = null
+    }
+
+    private fun initListenerCategory() {
+        categoryBinding?.let { binding ->
+            mapOf(
+                binding.bottomFragmentB2c to InvoiceCategory.B2C,
+                binding.bottomFragmentB2b to InvoiceCategory.B2B,
+                binding.bottomFragmentB2g to InvoiceCategory.B2G,
+                binding.bottomFragmentG2c to InvoiceCategory.G2C,
+                binding.bottomFragmentG2b to InvoiceCategory.G2B,
+                binding.bottomFragmentG2g to InvoiceCategory.G2G
+            ).forEach { (view, invoiceCategory) ->
+                view.setOnClickListener {
+                    result?.setTitle(view.text as String, InvoiceOption.CATEGORY)
+                    result?.onInvoiceCategoryChanged(invoiceCategory)
+                    dismiss()
+                }
+            }
+        }
     }
 
     private fun initListenerPayment() {

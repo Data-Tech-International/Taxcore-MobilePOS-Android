@@ -27,6 +27,7 @@ class StatusResponse {
                     label = taxRate.label,
                     rate = taxRate.rate,
                     value = taxValue,
+                    categoryType = taxCategory.categoryType,
                 )
 
                 mappedTaxLabels.add(tItem)
@@ -37,7 +38,6 @@ class StatusResponse {
     }
 
     fun hasErrors(): Boolean {
-        val errorCodes = arrayListOf<String>()
         return this.gsc.any { it.startsWith("2") }
     }
 }

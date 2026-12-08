@@ -433,13 +433,18 @@ class JournalDashFragment : Fragment() {
                     } else {
                         toast(getString(R.string.toast_journal_exported))
                     }
+                } else {
+                    // No file descriptor for the chosen file, nothing was written or cleared
+                    longToast(getString(R.string.toast_journal_export_failed))
                 }
             } catch (e: FileNotFoundException) {
                 e.printStackTrace()
                 progressDialog.dismiss()
+                longToast(getString(R.string.toast_journal_export_failed))
             } catch (e: IOException) {
                 e.printStackTrace()
                 progressDialog.dismiss()
+                longToast(getString(R.string.toast_journal_export_failed))
             } catch (e: OutOfMemoryError) {
                 e.printStackTrace()
                 progressDialog.dismiss()

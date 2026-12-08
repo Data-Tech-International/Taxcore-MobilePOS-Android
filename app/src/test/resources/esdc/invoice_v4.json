@@ -1,0 +1,35 @@
+{
+  "requestedBy": "ZPW5JAR7",
+  "sdcDateTime": "2026-12-05T04:36:07+01:00",
+  "invoiceCounter": "113/136NS",
+  "invoiceCounterExtension": "NS",
+  "invoiceNumber": "ZPW5JAR7-ZPW5JAR7-136",
+  "taxItems": [
+    {
+      "categoryType": 0,
+      "rateId": 0,
+      "label": "A",
+      "amount": 0.8257,
+      "rate": 9.0,
+      "categoryName": "VAT",
+      "taxableAmountPerLabel": 9.1743
+    }
+  ],
+  "verificationUrl": "https://sandbox.taxcore.online/v/?vl=A1pQVzVKQVI3WlBXNUpBUje",
+  "verificationQRCode": "R0lGODlhlAGUAfcBAAAAAP//",
+  "journal": "============ FISCAL INVOICE ============\r\n               61-1993882               \r\n          Maas Cyber Labs LLC           \r\n          Maas Cyber Labs LLC           \r\n 251 Little Falls Drive, 19808 Delaware \r\n             NOT APPLICABLE             \r\nCashier:                                \r\nPOS Number:                        4.0.0\r\n--------------NORMAL SALE---------------\r\nItems\r\n========================================\r\nName    Price        Qty.          Total\r\nTest item (A)                           \r\n        10.00          1           10.00\r\n----------------------------------------\r\nTotal Purchase:                    10.00\r\nCash:                              10.00\r\n========================================\r\nLabel   Name   Taxable    Rate       Tax\r\n               amount                   \r\nA        VAT      9.17   9.00%      0.83\r\n----------------------------------------\r\nTotal Tax:                          0.83\r\n========================================\r\nSDC Time:           12/5/2026 4:36:07 AM\r\nSDC Invoice No:    ZPW5JAR7-ZPW5JAR7-136\r\nInvoice Counter:               113/136NS\r\n========================================\r\n======== END OF FISCAL INVOICE =========\r\n",
+  "messages": "Success",
+  "signedBy": "ZPW5JAR7",
+  "encryptedInternalData": "tK6/Pjn/+2PgKO7IhAkPdkDd",
+  "signature": "YRZce2qtowL3y6JESDfev0o1",
+  "totalCounter": 136,
+  "transactionTypeCounter": 113,
+  "totalAmount": 10,
+  "taxGroupRevision": 2,
+  "businessName": "Maas Cyber Labs LLC",
+  "tin": "61-1993882",
+  "locationName": "Maas Cyber Labs LLC",
+  "address": "251 Little Falls Drive, 19808 Delaware",
+  "district": "NOT APPLICABLE",
+  "mrc": "00-1002-ZPW5JAR7"
+}

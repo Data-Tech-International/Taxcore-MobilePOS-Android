@@ -8,4 +8,5 @@ open class TaxesSettings : RealmObject() {
     var name: String = "-"
     var rate: Double = 0.0
     var value: String = ""
+    var categoryType: String = ""
 }

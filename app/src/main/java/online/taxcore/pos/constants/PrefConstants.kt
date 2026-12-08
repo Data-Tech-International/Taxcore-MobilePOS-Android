@@ -17,6 +17,8 @@ class PrefConstants {
 
         const val APP_LOCALE: String = "application_locale"
 
+        const val PROTOCOL_VERSION: String = "protocol_version"
+
         // Certificate
         const val CERT_TIN_OID = BuildConfig.APPLICATION_ID + ".tin_oid"
         const val CERT_COUNTRY = BuildConfig.APPLICATION_ID + ".current_country"
@@ -39,5 +41,9 @@ class PrefConstants {
 
         // Invoice
         const val LAST_CREDENTIALS_TIME = "online.taxcore.credentials.timestamp"
+        const val PENDING_SIGN_REQUEST_ID = "pending_sign_request_id"
+        const val PENDING_SIGN_JOURNAL_DATA = "pending_sign_journal_data"
+        const val PENDING_SIGN_PROTOCOL_VERSION = "pending_sign_protocol_version"
+        const val PENDING_SIGN_TARGET = "pending_sign_target"
     }
 }
